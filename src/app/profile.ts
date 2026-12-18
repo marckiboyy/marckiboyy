@@ -1,0 +1,118 @@
+/** Local player profile (v1 is offline; online accounts come with real PvP). */
+import { GUARDIANS } from '../game/units';
+
+export type VariantChoice = 'A' | 'B';
+
+export interface Settings {
+  music: number;
+  sfx: number;
+  vibration: boolean;
+  speed: 1 | 2;
+  reducedMotion: boolean;
+}
+
+export interface Profile {
+  version: 1;
+  name: string;
+  gold: number;
+  shards: number;
+  trophies: number;
+  deck: string[];
+  cardLevels: Record<string, number>;
+  cardCopies: Record<string, number>;
+  heroLevel: number;
+  introSeen: boolean;
+  tutorialDone: boolean;
+  wins: number;
+  losses: number;
+  settings: Settings;
+  variants: { battle: VariantChoice; lobby: VariantChoice };
+  shop: { day: string; bought: string[] };
+}
+
+const KEY = 'shardguard.profile.v1';
+
+export function defaultProfile(): Profile {
+  return {
+    version: 1,
+    name: 'Guardian',
+    gold: 300,
+    shards: 0,
+    trophies: 0,
+    deck: GUARDIANS.map((g) => g.id),
+    cardLevels: Object.fromEntries(GUARDIANS.map((g) => [g.id, 1])),
+    cardCopies: Object.fromEntries(GUARDIANS.map((g) => [g.id, 0])),
+    heroLevel: 1,
+    introSeen: false,
+    tutorialDone: false,
+    wins: 0,
+    losses: 0,
+    settings: { music: 0.7, sfx: 0.8, vibration: true, speed: 1, reducedMotion: false },
+    variants: { battle: 'A', lobby: 'A' },
+    shop: { day: '', bought: [] },
+  };
+}
+
+let current: Profile = load();
+
+function load(): Profile {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return { ...defaultProfile(), ...JSON.parse(raw) };
+  } catch {
+    /* corrupt or unavailable storage: start fresh */
+  }
+  return defaultProfile();
+}
+
+export function profile(): Profile {
+  return current;
+}
+
+export function saveProfile(mut?: (p: Profile) => void): Profile {
+  mut?.(current);
+  try {
+    localStorage.setItem(KEY, JSON.stringify(current));
+  } catch {
+    /* storage full/blocked: keep in memory */
+  }
+  listeners.forEach((l) => l(current));
+  return current;
+}
+
+export function resetProfile(): void {
+  current = defaultProfile();
+  saveProfile();
+}
+
+const listeners = new Set<(p: Profile) => void>();
+export function onProfile(fn: (p: Profile) => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+// ---------- Card progression (collection, paid in gold + copies) ----------
+export const CARD_MAX_LEVEL = 10;
+const GOLD_COST = [0, 50, 120, 250, 500, 900, 1500, 2400, 3600, 5000];
+const COPIES = [0, 2, 4, 8, 12, 20, 30, 45, 60, 80];
+
+export function cardUpgradeCost(level: number): { gold: number; copies: number } | null {
+  if (level >= CARD_MAX_LEVEL) return null;
+  return { gold: GOLD_COST[level], copies: COPIES[level] };
+}
+
+// ---------- Leagues (original arena names) ----------
+export const LEAGUES = [
+  { min: 0, name: 'Mossy Glade' },
+  { min: 300, name: 'Crystal Falls' },
+  { min: 700, name: 'Ember Ridge' },
+  { min: 1200, name: 'Frostpeak' },
+  { min: 1800, name: 'Stormspire' },
+] as const;
+
+export function league(trophies: number) {
+  let idx = 0;
+  LEAGUES.forEach((l, i) => trophies >= l.min && (idx = i));
+  const next = LEAGUES[idx + 1];
+  return { index: idx, name: LEAGUES[idx].name, min: LEAGUES[idx].min, next: next?.min ?? null };
+}

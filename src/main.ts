@@ -1,24 +1,52 @@
 import './styles/base.css';
 import './styles/components.css';
+import './styles/screens.css';
 import { applyTokens } from './tokens';
 import { installViewport } from './layout';
-import { button, displayText, panel } from './ui/components';
+import { register, mount, go, type ScreenName } from './app/router';
+import { profile, saveProfile } from './app/profile';
+import { battleScreen } from './screens/battle';
+import { resultScreen } from './screens/result';
+import { lobbyScreen, collectionScreen, shopScreen, comingSoonScreen } from './screens/meta';
+import { introScreen, tutorialScreen } from './screens/intro';
 
-/*
- * Game screens are gated on approved mockups (design-workspace/CLAUDE.md, rule 2).
- * Until then the entry shows a build hub linking to the pages that may be built.
- */
 applyTokens();
 installViewport();
 
-const app = document.getElementById('app')!;
-app.style.cssText = 'height:100dvh;display:grid;place-items:center;padding:24px;';
-const info = document.createElement('p');
-info.className = 'caption';
-info.style.cssText = 'max-width:300px;text-align:center;opacity:.85;margin:8px 0 20px';
-info.textContent = 'Screens are built once their mockups are approved. Available now:';
-const ds = button('Design System', { variant: 'green', onClick: () => (location.href = 'design-system.html') });
-const wrap = document.createElement('div');
-wrap.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:6px';
-wrap.append(displayText('ShardGuard TD', 'xl', true), info, ds);
-app.append(panel('BUILD HUB', [wrap]));
+register('intro', introScreen);
+register('tutorial', tutorialScreen);
+register('lobby', lobbyScreen);
+register('collection', collectionScreen);
+register('shop', shopScreen);
+register('events', comingSoonScreen('events'));
+register('clan', comingSoonScreen('clan'));
+register('battle', (ctx) => battleScreen(ctx));
+register('result', resultScreen);
+
+mount(document.getElementById('app')!);
+
+// Deep links for review/QA: #lobby, #battle?variant=B&seed=7, ?demo=veteran
+const [hashName, hashQuery] = location.hash.slice(1).split('?');
+const params = Object.fromEntries(new URLSearchParams(hashQuery ?? ''));
+const parsed: Record<string, unknown> = { ...params };
+if (params.seed) parsed.seed = Number(params.seed);
+if (new URLSearchParams(location.search).get('demo') === 'veteran') {
+  saveProfile((p) => {
+    p.introSeen = true;
+    p.tutorialDone = true;
+    p.wins = 7;
+    p.losses = 3;
+    p.trophies = 420;
+    p.gold = 1850;
+    p.shards = 40;
+    p.cardCopies = { archer: 3, 'ember-mage': 5, 'frost-sprite': 1, 'stone-golem': 4, 'storm-pixie': 2 };
+    p.cardLevels = { archer: 3, 'ember-mage': 2, 'frost-sprite': 2, 'stone-golem': 1, 'storm-pixie': 2 };
+  });
+}
+const known: ScreenName[] = ['intro', 'tutorial', 'lobby', 'collection', 'shop', 'events', 'clan', 'battle'];
+const p = profile();
+const start: ScreenName = known.includes(hashName as ScreenName) ? (hashName as ScreenName) : !p.introSeen ? 'intro' : !p.tutorialDone ? 'tutorial' : 'lobby';
+go(start, parsed);
+
+// unlock audio on first touch (iOS)
+window.addEventListener('pointerdown', () => void 0, { once: true });

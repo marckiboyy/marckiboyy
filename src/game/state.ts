@@ -62,6 +62,7 @@ export interface Projectile {
   damage: number;
   crit: boolean;
   t: number; // seconds remaining in flight
+  t0: number; // total flight time (for rendering)
   unitDef: string;
 }
 
@@ -102,7 +103,14 @@ export type ActionResult = { ok: true } | { ok: false; reason: 'notEnoughMana' |
 export interface MatchOptions {
   seed: number;
   decks: [string[], string[]];
+  /** Meta card levels (collection), +10% damage per level above 1. */
+  cardLevels?: [Record<string, number>, Record<string, number>];
+  /** Solo (tutorial): only side 0 fights, crystal with 10 HP, no kill-transfer. */
+  solo?: boolean;
 }
+
+export const SOLO_CRYSTAL_HP = 10;
+export const CARD_LEVEL_STEP = 0.1;
 
 export class Match {
   readonly rng: Rng;
@@ -118,11 +126,19 @@ export class Match {
   winner: SideId | null = null;
   events: MatchEvent[] = [];
   private nextUid = 1;
+  readonly solo: boolean;
+  readonly cardLevels: [Record<string, number>, Record<string, number>];
 
   constructor(opts: MatchOptions) {
     this.rng = new Rng(opts.seed);
+    this.solo = !!opts.solo;
+    this.cardLevels = opts.cardLevels ?? [{}, {}];
     this.sides = [this.makeSide(0, opts.decks[0]), this.makeSide(1, opts.decks[1])];
+    if (this.solo) this.sides[0].hearts = SOLO_CRYSTAL_HP;
   }
+
+  /** Hold the countdown (tutorial steps) until released. */
+  holdCountdown = false;
 
   private makeSide(id: SideId, deck: string[]): Side {
     if (deck.length !== 5 || deck.some((d) => !GUARDIAN_BY_ID[d])) throw new Error('Deck must be 5 known guardians');
@@ -245,12 +261,12 @@ export class Match {
 
   /** Advance the match by dt seconds (caller applies 1×/2× speed by scaling dt). */
   step(dt: number): MatchEvent[] {
-    this.events = [];
-    if (this.phase === 'ended') return this.events;
+    // events queued by player actions since the last step are delivered with this tick
+    if (this.phase === 'ended') return this.flush();
     this.time += dt;
 
     if (this.phase === 'countdown' || this.phase === 'banner') {
-      this.phaseTimer -= dt;
+      if (!(this.phase === 'countdown' && this.holdCountdown)) this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) this.startWave(this.wave + 1);
     } else if (this.phase === 'wave') {
       this.waveClock += dt;
@@ -272,7 +288,13 @@ export class Match {
       this.bossTelegraph = null;
       for (const s of this.sides) for (const u of s.tiles) if (u) u.marked = false;
     }
-    return this.events;
+    return this.flush();
+  }
+
+  private flush(): MatchEvent[] {
+    const out = this.events;
+    this.events = [];
+    return out;
   }
 
   /** Next wave only starts when both arenas are clear (including transferred mobs). */
@@ -286,7 +308,7 @@ export class Match {
     this.waveClock = 0;
     this.bossCastClock = 0;
     this.nextMarkAt = PETRIFY.firstCastS;
-    for (const s of this.sides) s.pending = waveSchedule(n).map((e) => ({ ...e }));
+    for (const s of this.sides) s.pending = this.solo && s.id === 1 ? [] : waveSchedule(n).map((e) => ({ ...e }));
     this.events.push({ type: 'waveStart', wave: n, boss: isBossWave(n) });
   }
 
@@ -348,7 +370,8 @@ export class Match {
 
   unitDamage(s: Side, u: Unit): number {
     const def = GUARDIAN_BY_ID[u.def];
-    return def.damage * upgradeMultiplier(s.upgrades[u.def]) * (1 + this.buffBonus(s, 'damage'));
+    const meta = 1 + CARD_LEVEL_STEP * ((this.cardLevels[s.id][u.def] ?? 1) - 1);
+    return def.damage * meta * upgradeMultiplier(s.upgrades[u.def]) * (1 + this.buffBonus(s, 'damage'));
   }
 
   unitInterval(s: Side, u: Unit): number {
@@ -376,7 +399,7 @@ export class Match {
       }
       const p: Projectile = {
         uid: this.uid(), from: tile, targetUid: target.uid, kind: def.projectile, damage: dmg, crit,
-        t: 0.35 / def.projectileSpeed, unitDef: u.def,
+        t: 0.35 / def.projectileSpeed, t0: 0.35 / def.projectileSpeed, unitDef: u.def,
       };
       s.projectiles.push(p);
       this.events.push({ type: 'shoot', side: s.id, projectile: p });
@@ -432,7 +455,7 @@ export class Match {
     s.heroCharge = Math.min(1, s.heroCharge + HERO.chargePerKill);
     this.events.push({ type: 'kill', side: s.id, mob: m, mana: def.manaOnKill });
     // Kill-transfer: flies across the river, +30% HP, generation cap 2, bosses never transfer.
-    if (!def.boss && m.generation < TRANSFER_GENERATION_CAP) {
+    if (!this.solo && !def.boss && m.generation < TRANSFER_GENERATION_CAP) {
       const other = this.sides[s.id === 0 ? 1 : 0];
       const hp = Math.round(m.maxHp * (1 + TRANSFER_HP_BONUS));
       const t: Mob = { uid: this.uid(), def: m.def, hp, maxHp: hp, progress: 0, slowFor: 0, slowFactor: 1, generation: m.generation + 1 };
@@ -443,6 +466,13 @@ export class Match {
 
   private checkEnd(): void {
     const [a, b] = this.sides;
+    if (this.solo) {
+      if (a.hearts > 0) return;
+      this.winner = 1;
+      this.phase = 'ended';
+      this.events.push({ type: 'end', winner: 1 });
+      return;
+    }
     if (a.hearts > 0 && b.hearts > 0) return;
     // OPEN QUESTION (not in spec): both reach 0 in the same step. Provisional: the player wins the tie.
     this.winner = a.hearts > 0 ? 0 : b.hearts > 0 ? 1 : 0;

@@ -218,3 +218,16 @@ describe('AI', () => {
     expect(play()).toBe(play());
   });
 });
+
+describe('events', () => {
+  it('delivers action events (summon, upgrade) with the next step', () => {
+    const m = newMatch(3);
+    m.summon(0);
+    m.sides[0].mana += 500;
+    m.upgrade(0, DECK[0]);
+    const types = m.step(0.016).map((e) => e.type);
+    expect(types).toContain('summon');
+    expect(types).toContain('upgrade');
+    expect(m.step(0.016).map((e) => e.type)).not.toContain('summon');
+  });
+});
