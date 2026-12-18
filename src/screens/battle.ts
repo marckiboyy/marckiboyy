@@ -12,7 +12,7 @@ import { upgradeCost } from '../game/economy';
 import { isBossWave, waveGroups } from '../game/waves';
 import { BattleRenderer, loadBattleAssets } from '../battle/renderer';
 import { tileAt, tileCenter } from '../battle/geometry';
-import { league, matchTalents, profile, saveProfile } from '../app/profile';
+import { league, matchTalents, profile, saveProfile, uiTheme } from '../app/profile';
 import { BIOME_BY_LEAGUE, type BiomeId } from '../battle/terrain';
 import { ABILITY_TEXT, richText } from '../game/lore';
 import type { ScreenCtx } from '../app/router';
@@ -162,6 +162,7 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
   if (profile().settings.reducedMotion) renderer.reduced = true;
   renderer.biome = (BIOME_BY_LEAGUE.includes(ctx.params.biome as BiomeId) ? ctx.params.biome : BIOME_BY_LEAGUE[league(p.trophies).index]) as BiomeId;
   root.dataset.biome = renderer.biome;
+  renderer.boardStyle = uiTheme(p);
   let disposed = false;
   let paused = !opts.skipVs;
   let speed: 1 | 2 = p.settings.speed;

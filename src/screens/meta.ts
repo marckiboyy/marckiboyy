@@ -6,7 +6,7 @@
 import type { ScreenCtx, ScreenName } from '../app/router';
 import { countUp, motes } from '../ui/feel';
 import { paintScenery } from '../battle/terrain';
-import { CARD_MAX_LEVEL, cardUpgradeCost, league, LEAGUES, profile, saveProfile, onProfile, setActiveDeck, syncDeckSlot, type Profile } from '../app/profile';
+import { CARD_MAX_LEVEL, cardUpgradeCost, league, LEAGUES, profile, saveProfile, onProfile, setActiveDeck, syncDeckSlot, uiTheme, type Profile } from '../app/profile';
 import { GUARDIANS, GUARDIAN_BY_ID, type GuardianDef } from '../game/units';
 import { HERO } from '../game/state';
 import { button, currencyPill, deckCard, displayText, panel, popup, ribbon } from '../ui/components';
@@ -98,7 +98,25 @@ export function settingsPopup(): void {
   mt.addEventListener('click', () => { saveProfile((pp) => (pp.settings.reducedMotion = !pp.settings.reducedMotion)); paint(); });
   paint();
   motion.append(mt);
-  body.append(choice('Battle layout', 'battle'), choice('Lobby layout', 'lobby'), note, vol('Music', 'music'), vol('Sound', 'sfx'), motion, row);
+  const themeRow = document.createElement('div');
+  themeRow.className = 'set-row';
+  themeRow.innerHTML = '<span class="display sm">Theme</span>';
+  const tseg = document.createElement('div');
+  tseg.className = 'segmented';
+  for (const [v, l] of [['royal', 'Royal'], ['classic', 'Classic']] as const) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `seg${uiTheme(p) === v ? ' on' : ''}`;
+    b.innerHTML = `<span class="display sm">${l}</span>`;
+    b.addEventListener('click', () => {
+      saveProfile((pp) => (pp.settings.theme = v));
+      tseg.querySelectorAll('.seg').forEach((x) => x.classList.toggle('on', x === b));
+      location.reload();
+    });
+    tseg.append(b);
+  }
+  themeRow.append(tseg);
+  body.append(themeRow, choice('Battle layout', 'battle'), choice('Lobby layout', 'lobby'), note, vol('Music', 'music'), vol('Sound', 'sfx'), motion, row);
   document.body.append(popup('SETTINGS', [body]));
 }
 

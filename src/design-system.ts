@@ -2,6 +2,7 @@ import './styles/base.css';
 import './styles/components.css';
 import './styles/alive.css';
 import './styles/genre.css';
+import './styles/theme-royal.css';
 import { applyTokens, tokens } from './tokens';
 import { installViewport } from './layout';
 import {
@@ -11,6 +12,7 @@ import {
 import { GUARDIANS } from './game/units';
 
 applyTokens();
+if (!location.search.includes('classic')) document.documentElement.classList.add('theme-royal');
 installViewport();
 document.body.style.overflowY = 'auto';
 document.body.style.height = 'auto';

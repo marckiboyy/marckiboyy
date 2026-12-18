@@ -4,7 +4,7 @@
  * → projectiles → effects → numbers.
  */
 import { Application, Assets, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
-import { paintGround, paintRipples, paintTree, paintCloudShadow, paintSwirl, paintGlow, riverBand, setBiome, biomeGlow, pillarSpots, type BiomeId } from './terrain';
+import { paintGround, paintRipples, paintTree, paintCloudShadow, paintSwirl, paintGlow, riverBand, setBiome, setBoardStyle, biomeGlow, pillarSpots, type BiomeId } from './terrain';
 import { tokens } from '../tokens';
 import { ENEMIES } from '../game/enemies';
 import { GUARDIAN_BY_ID } from '../game/units';
@@ -81,6 +81,7 @@ export class BattleRenderer {
   reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** League biome: palette, ground dressing, props and ambient particles. */
   biome: BiomeId = 'meadow';
+  boardStyle: 'royal' | 'classic' = 'royal';
   private arenaLayers: { base: Container; shapes: Container; figs: Container; mobs: Container; proj: Container }[] = [];
   private fx = new Container();
   private nums = new Container();
@@ -153,6 +154,7 @@ export class BattleRenderer {
     this.full = full;
     const res = Math.min(window.devicePixelRatio || 1, 2);
     setBiome(this.biome);
+    setBoardStyle(this.boardStyle);
     const ground = new Sprite(this.own(paintGround({ w: full.w, h: full.h, res, river, geoms: this.geoms })));
     ground.scale.set(1 / res);
     this.bg.addChild(ground);

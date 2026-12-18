@@ -82,6 +82,9 @@ export function setBiome(id: BiomeId): void {
   currentBiome = BIOMES[id] ? id : 'meadow';
 }
 export const biomeGlow = () => B.glow;
+/** 'royal' = cool slate board with a gold inlay; 'classic' = warm sandstone. */
+let ROYAL = true;
+export function setBoardStyle(style: 'royal' | 'classic'): void { ROYAL = style === 'royal'; }
 
 const LIGHT = { x: -0.55, y: -0.85 }; // direction light comes FROM
 const SHADOW = { x: 0.35, y: 0.55 }; // shadow offset direction (unit-ish)
@@ -546,20 +549,20 @@ function paintArena(ctx: Ctx, rng: Rng, ag: ArenaGeom, s: number): void {
   ctx.shadowBlur = 14 * s;
   ctx.shadowOffsetX = 5 * s;
   ctx.shadowOffsetY = 9 * s;
-  ctx.fillStyle = '#6f6759';
+  ctx.fillStyle = ROYAL ? '#3c4660' : '#6f6759';
   roundRect(ctx, tx, ty + 6 * s, tw, th, tr);
   ctx.fill();
   ctx.restore();
   // plinth side (visible thickness)
   const side = ctx.createLinearGradient(0, ty + th - 4 * s, 0, ty + th + 7 * s);
-  side.addColorStop(0, '#857c6c');
-  side.addColorStop(1, '#5c5447');
+  side.addColorStop(0, ROYAL ? '#59647e' : '#857c6c');
+  side.addColorStop(1, ROYAL ? '#2e3750' : '#5c5447');
   ctx.fillStyle = side;
   roundRect(ctx, tx, ty + 6 * s, tw, th, tr);
   ctx.fill();
   const top = ctx.createLinearGradient(tx, ty, tx + tw * 0.4, ty + th);
-  top.addColorStop(0, '#d6cfbf');
-  top.addColorStop(1, '#a69d8b');
+  top.addColorStop(0, ROYAL ? '#a9b3c6' : '#d6cfbf');
+  top.addColorStop(1, ROYAL ? '#6e7891' : '#a69d8b');
   ctx.fillStyle = top;
   roundRect(ctx, tx, ty, tw, th, tr);
   ctx.fill();
@@ -578,10 +581,19 @@ function paintArena(ctx: Ctx, rng: Rng, ag: ArenaGeom, s: number): void {
   ctx.strokeStyle = 'rgba(255,255,245,0.65)';
   roundRect(ctx, tx + 1.5 * s, ty + 1.5 * s, tw - 3 * s, th - 3 * s, tr);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(42,20,64,0.9)';
+  ctx.strokeStyle = ROYAL ? 'rgba(8,16,41,0.95)' : 'rgba(42,20,64,0.9)';
   ctx.lineWidth = 2.5 * s;
   roundRect(ctx, tx, ty, tw, th + 6 * s, tr);
   ctx.stroke();
+  if (ROYAL) {
+    // gold inlay just inside the rim
+    const gi = ctx.createLinearGradient(tx, ty, tx, ty + th);
+    gi.addColorStop(0, '#fff0b8'); gi.addColorStop(0.3, '#f2c14e'); gi.addColorStop(0.6, '#a86f1a'); gi.addColorStop(1, '#f2c14e');
+    ctx.strokeStyle = gi;
+    ctx.lineWidth = 2 * s;
+    roundRect(ctx, tx + 4 * s, ty + 4 * s, tw - 8 * s, th - 8 * s, tr * 0.7);
+    ctx.stroke();
+  }
   // moss on two corners
   for (const [mx, my] of [[tx + 6 * s, ty + th - 2 * s], [tx + tw - 8 * s, ty + 4 * s]]) {
     for (let k = 0; k < 9; k++) blob(ctx, mx + (rng.next() - 0.5) * 16 * s, my + (rng.next() - 0.5) * 8 * s, (3 + rng.next() * 4) * s, B.moss, 0.7);
@@ -597,7 +609,7 @@ function paintArena(ctx: Ctx, rng: Rng, ag: ArenaGeom, s: number): void {
     for (let col = 0; col < COLS; col++) {
       const light = (r + col) % 2 === 0;
       const x = b.x * s + col * tile + 2 * s, y = b.y * s + r * tile + 2 * s, w = tile - 4 * s;
-      const base = light ? [234, 229, 217] : [206, 198, 182];
+      const base = ROYAL ? (light ? [214, 220, 230] : [186, 194, 208]) : light ? [234, 229, 217] : [206, 198, 182];
       const tone = (rng.next() - 0.5) * 14;
       const lit = mix(base, [255, 255, 250], 0.35).map((v) => v + tone), dk = mix(base, [120, 110, 95], 0.35).map((v) => v + tone);
       const sg = ctx.createLinearGradient(x, y, x + w, y + w);

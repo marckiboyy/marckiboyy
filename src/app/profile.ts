@@ -10,6 +10,8 @@ export interface Settings {
   vibration: boolean;
   speed: 1 | 2;
   reducedMotion: boolean;
+  /** UI theme: 'royal' (navy + gold, default) or 'classic' (original purple). */
+  theme?: 'royal' | 'classic';
 }
 
 export interface Profile {
@@ -55,7 +57,7 @@ export function defaultProfile(): Profile {
     tutorialDone: false,
     wins: 0,
     losses: 0,
-    settings: { music: 0.7, sfx: 0.8, vibration: true, speed: 1, reducedMotion: false },
+    settings: { music: 0.7, sfx: 0.8, vibration: true, speed: 1, reducedMotion: false, theme: 'royal' },
     variants: { battle: 'A', lobby: 'A' },
     shop: { day: '', bought: [] },
     talents: {},
@@ -149,4 +151,8 @@ export function setActiveDeck(i: number): void {
 /** Write the current deck back into its slot (call after editing `deck`). */
 export function syncDeckSlot(p: Profile): void {
   p.decks[p.activeDeck] = [...p.deck];
+}
+
+export function uiTheme(p: Profile = profile()): 'royal' | 'classic' {
+  return p.settings.theme === 'classic' ? 'classic' : 'royal';
 }

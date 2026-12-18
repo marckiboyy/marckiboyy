@@ -1,0 +1,267 @@
+/* ==========================================================================
+   Royal theme (default): deep navy + metallic gold, textured panels, steel
+   command deck, ornamented frames. Everything is scoped to html.theme-royal so
+   the classic purple theme stays one Settings toggle away.
+   Gold frames use the padding-box / border-box trick so they keep rounded
+   corners: background: <fill> padding-box, <gold gradient> border-box.
+   ========================================================================== */
+html.theme-royal {
+  --color-purple-main: #234a8f;
+  --color-purple-deep: #0e1d44;
+  --color-purple-bright: #3f74c8;
+  --color-ink: #081029;
+  --color-magenta-banner: #1f4a96;
+  --r-bg0: #050b1e;
+  --r-bg1: #0b1736;
+  --r-bg2: #132a5c;
+  --r-steel: #24498c;
+  --r-steel-l: #3b6cc0;
+  --r-gold-l: #fff0b8;
+  --r-gold: #f2c14e;
+  --r-gold-d: #a86f1a;
+  --r-gold-dd: #5e3a08;
+  --r-gold-frame: linear-gradient(180deg, #fff3c2 0%, #f6c95a 22%, #b77a1c 50%, #f4c35a 72%, #8f5a12 100%);
+  --r-silver-frame: linear-gradient(180deg, #ffffff 0%, #c8d3e6 30%, #6f7f9e 55%, #b8c4d9 75%, #4e5d7c 100%);
+  --r-panel: linear-gradient(180deg, #2a5199 0%, #183670 38%, #10265a 70%, #0c1d48 100%);
+  --r-panel-dark: linear-gradient(180deg, #13295a 0%, #0b1a3e 100%);
+  --r-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --r-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Cpath d='M28 4 52 28 28 52 4 28z' fill='none' stroke='%23ffffff' stroke-opacity='.05' stroke-width='1.5'/%3E%3Ccircle cx='28' cy='28' r='2' fill='%23ffffff' fill-opacity='.05'/%3E%3C/svg%3E");
+  --shadow-panel: 0 0 0 2px var(--color-ink), 0 8px 0 rgba(0,0,0,.35), 0 14px 28px rgba(0,0,0,.45);
+}
+html.theme-royal, html.theme-royal body { background: var(--r-bg0); }
+
+/* ---------- type ---------- */
+html.theme-royal .display { text-shadow: 0 2px 0 rgba(0,0,0,.45), 0 0 10px rgba(0,0,0,.25); }
+html.theme-royal .display.gold { color: var(--r-gold-l); -webkit-text-stroke-color: var(--r-gold-dd); }
+
+/* ---------- buttons: tighter radius, metal rim, deeper faces ---------- */
+html.theme-royal .btn {
+  border-radius: calc(12 * var(--u));
+  border-color: var(--color-ink);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255,255,255,.45),
+    inset 0 -6px 10px rgba(0,0,0,.18),
+    0 var(--lip) 0 var(--face-deep),
+    0 calc(var(--lip) + 1.5px) 0 var(--color-ink),
+    0 calc(var(--lip) + 5px) calc(12 * var(--u)) rgba(0,0,0,.45);
+  background: linear-gradient(180deg, var(--face-light) 0%, var(--face-main) 48%, color-mix(in srgb, var(--face-main) 82%, #000) 100%);
+}
+html.theme-royal .btn::before { border-radius: calc(9 * var(--u)) calc(9 * var(--u)) 40% 40% / calc(9 * var(--u)) calc(9 * var(--u)) 60% 60%; background: linear-gradient(180deg, rgba(255,255,255,.6), rgba(255,255,255,.12)); }
+html.theme-royal .btn-round { border-radius: 999px; }
+html.theme-royal .btn-round::before { border-radius: 999px 999px 40% 40%; }
+html.theme-royal .btn--purple { --face-light: #6aa0f0; --face-main: #2e63bd; --face-deep: #163a7c; }
+html.theme-royal .btn--blue { --face-light: #8fe2ff; --face-main: #22a3ef; --face-deep: #0f5aa0; }
+html.theme-royal .btn--green { --face-light: #9af07a; --face-main: #3cc43f; --face-deep: #1a7a22; }
+html.theme-royal .btn--red { --face-light: #ff9a8a; --face-main: #e23b3b; --face-deep: #8e1820; }
+html.theme-royal .btn:not(.btn--green):not(.btn--blue):not(.btn--red):not(.btn--purple) { --face-light: #fff1b0; --face-main: #f3b832; --face-deep: #a5650c; }
+html.theme-royal .btn.is-unaffordable { --face-light: #a9b6c8; --face-main: #74839b; --face-deep: #46536b; }
+
+/* ---------- panel: navy plate, gold metal frame, rivets, texture ---------- */
+html.theme-royal .panel {
+  border: 3px solid transparent;
+  background: var(--r-noise) padding-box, var(--r-panel) padding-box, var(--r-gold-frame) border-box;
+  box-shadow: var(--shadow-panel), inset 0 0 0 2px rgba(8,16,41,.85), inset 0 0 0 3.5px rgba(255,240,184,.25), inset 0 12px 24px rgba(255,255,255,.06), inset 0 -18px 30px rgba(0,0,0,.35);
+}
+html.theme-royal .panel > .stud {
+  width: calc(14 * var(--u)); height: calc(14 * var(--u)); border-radius: 3px; transform: rotate(45deg);
+  background: radial-gradient(circle at 35% 30%, #fffbe0, var(--r-gold) 45%, var(--r-gold-dd));
+  border: 2px solid var(--color-ink); box-shadow: 0 2px 0 rgba(0,0,0,.4);
+}
+
+/* ---------- ribbon: steel-blue banner with gold edges; gold and red variants ---------- */
+html.theme-royal .ribbon {
+  border: 2.5px solid transparent; border-radius: 6px;
+  background: linear-gradient(180deg, #4b82d8, #24519f 55%, #183a7a) padding-box, var(--r-gold-frame) border-box;
+  box-shadow: 0 0 0 2px var(--color-ink), inset 0 2px 0 rgba(255,255,255,.35), 0 5px 0 rgba(0,0,0,.35), 0 8px 16px rgba(0,0,0,.35);
+}
+html.theme-royal .ribbon::before, html.theme-royal .ribbon::after { background: linear-gradient(180deg, #1c3f80, #0f2752); border-color: var(--color-ink); }
+html.theme-royal .ribbon.gold { background: linear-gradient(180deg, #fff2bd, #f5c24a 50%, #c98a1e) padding-box, var(--r-silver-frame) border-box; }
+html.theme-royal .ribbon.gold::before, html.theme-royal .ribbon.gold::after { background: linear-gradient(180deg, #c98a1e, #7a4c0c); }
+html.theme-royal .ribbon.red { background: linear-gradient(180deg, #ff8577, #d22f36 55%, #8e1820) padding-box, var(--r-gold-frame) border-box; }
+html.theme-royal .ribbon.red::before, html.theme-royal .ribbon.red::after { background: linear-gradient(180deg, #a3222b, #5e0d14); }
+
+/* ---------- pills / currency ---------- */
+html.theme-royal .pill {
+  border: 2px solid transparent;
+  background: linear-gradient(180deg, #0a1534, #13285a) padding-box, var(--r-gold-frame) border-box;
+  box-shadow: 0 0 0 1.5px var(--color-ink), inset 0 2px 4px rgba(0,0,0,.5), 0 3px 0 rgba(0,0,0,.35);
+}
+html.theme-royal .meta-top {
+  background: linear-gradient(180deg, rgba(5,11,30,.95), rgba(11,23,54,.85));
+  padding-bottom: calc(6 * var(--u));
+  border-bottom: 2px solid transparent;
+  border-image: linear-gradient(90deg, transparent, var(--r-gold) 20%, var(--r-gold-l) 50%, var(--r-gold) 80%, transparent) 1;
+  box-shadow: 0 6px 14px rgba(0,0,0,.45);
+}
+html.theme-royal .avatar-img { border-radius: 10px; box-shadow: 0 0 0 2px var(--r-gold), 0 0 0 3.5px var(--color-ink); }
+
+/* ---------- deck card: rarity metal frame, navy plate, gold level badge ---------- */
+html.theme-royal .deck-card {
+  --frame: var(--r-silver-frame);
+  border: 3px solid transparent; border-radius: calc(12 * var(--u)); padding: 2px;
+  background: var(--r-panel-dark) padding-box, var(--frame) border-box;
+  box-shadow: 0 0 0 1.5px var(--color-ink), 0 5px 0 rgba(0,0,0,.45), 0 8px 14px rgba(0,0,0,.35);
+}
+html.theme-royal .deck-card[data-rarity='rare'] { --frame: linear-gradient(180deg, #bfe8ff, #35B6FF 40%, #0f5aa0 60%, #6fd0ff); }
+html.theme-royal .deck-card[data-rarity='epic'] { --frame: linear-gradient(180deg, #e8d0ff, #9B4DFF 40%, #4a1a9a 60%, #c49bff); }
+html.theme-royal .deck-card[data-rarity='legendary'] { --frame: var(--r-gold-frame); }
+html.theme-royal .deck-card[data-rarity='uncommon'] { --frame: linear-gradient(180deg, #d8ffc8, #3ECF4E 40%, #1a7a22 60%, #9af07a); }
+html.theme-royal .deck-card .art { border-radius: calc(8 * var(--u)); background-color: #0b1a3e; box-shadow: inset 0 0 0 1.5px rgba(8,16,41,.8), inset 0 -14px 18px rgba(0,0,0,.35); }
+html.theme-royal .deck-card .upgrade {
+  border-radius: 0 0 calc(8 * var(--u)) calc(8 * var(--u));
+  background: linear-gradient(180deg, #1b3670, #0b1a3e);
+  box-shadow: inset 0 1.5px 0 rgba(242,193,78,.55);
+}
+html.theme-royal .deck-card .lv {
+  border: 2px solid transparent; border-radius: 7px;
+  background: linear-gradient(180deg, #3a6fc4, #1a3d82) padding-box, var(--r-gold-frame) border-box;
+  box-shadow: 0 0 0 1.5px var(--color-ink), 0 2px 0 rgba(0,0,0,.4);
+}
+html.theme-royal .mini-card { border-radius: 7px; background-color: #0b1a3e; box-shadow: 0 0 0 1.5px var(--r-gold), 0 2px 0 rgba(0,0,0,.4); }
+
+/* ---------- hero circle: gold bezel ---------- */
+html.theme-royal .hero-btn {
+  background: conic-gradient(var(--r-gold-l) calc(var(--charge) * 1turn), #0b1736 0);
+  box-shadow: 0 0 0 3px var(--r-gold-d), 0 0 0 5px var(--color-ink), 0 6px 0 rgba(0,0,0,.4);
+}
+html.theme-royal .hero-btn .portrait { background-color: #0e1d44; }
+
+/* ---------- popups ---------- */
+html.theme-royal .backdrop { background: radial-gradient(circle at 50% 40%, rgba(10,22,60,.55), rgba(3,7,20,.85)); }
+html.theme-royal .toast { background: linear-gradient(180deg, rgba(11,23,54,.95), rgba(5,11,30,.95)); border-color: var(--r-gold); box-shadow: 0 0 0 1.5px var(--color-ink), 0 6px 14px rgba(0,0,0,.4); }
+
+/* ---------- meta screens: navy hall with light from above ---------- */
+html.theme-royal .meta {
+  background:
+    radial-gradient(90% 45% at 50% -5%, rgba(90,150,255,.35), transparent 70%),
+    radial-gradient(60% 40% at 100% 100%, rgba(242,193,78,.12), transparent 70%),
+    var(--r-pattern), var(--r-noise),
+    linear-gradient(180deg, #10275a 0%, #0a1a40 45%, #050b1e 100%);
+}
+html.theme-royal .meta::before { opacity: 1; background: radial-gradient(120% 80% at 50% 50%, transparent 55%, rgba(0,0,0,.55)); }
+html.theme-royal .meta::after { background: radial-gradient(40% 30% at 30% 40%, rgba(70,130,255,.25), transparent 70%), radial-gradient(35% 25% at 70% 65%, rgba(242,193,78,.12), transparent 70%); }
+html.theme-royal .motes i { background: radial-gradient(circle, #fff 0%, rgba(160,200,255,.8) 40%, transparent 70%); box-shadow: 0 0 8px rgba(140,190,255,.8); }
+
+/* bottom nav: dark steel bar, gold trim, raised framed active tab */
+html.theme-royal .bottom-nav {
+  background: var(--r-noise), linear-gradient(180deg, #1a3770, #0b1a3e 60%, #070f28);
+  border-top: 0; box-shadow: 0 -2px 0 var(--r-gold-d), 0 -4px 0 var(--color-ink), 0 -10px 20px rgba(0,0,0,.45);
+}
+html.theme-royal .nav-tab .caption { color: #b9c9e8; text-shadow: 0 1px 0 #000; }
+html.theme-royal .nav-tab.active {
+  border: 2.5px solid transparent; border-bottom: 0;
+  background: linear-gradient(180deg, #4f86dc, #2353a6 60%, #173c80) padding-box, var(--r-gold-frame) border-box;
+  box-shadow: 0 0 0 1.5px var(--color-ink), 0 -6px 18px rgba(80,140,255,.45);
+}
+html.theme-royal .nav-tab.active .caption { color: #fff; }
+
+/* league badge + hero panel + record: framed plates */
+html.theme-royal .league-badge,
+html.theme-royal .hero-panel,
+html.theme-royal .rec-cell,
+html.theme-royal .found-bar,
+html.theme-royal .chest,
+html.theme-royal .stat-row,
+html.theme-royal .road-step {
+  border: 2.5px solid transparent;
+  background: var(--r-noise) padding-box, var(--r-panel) padding-box, var(--r-gold-frame) border-box;
+  box-shadow: 0 0 0 1.5px var(--color-ink), 0 5px 0 rgba(0,0,0,.35), 0 10px 18px rgba(0,0,0,.35), inset 0 -10px 18px rgba(0,0,0,.3);
+}
+html.theme-royal .rec-cell, html.theme-royal .stat-row { background: var(--r-panel-dark) padding-box, var(--r-silver-frame) border-box; box-shadow: 0 0 0 1.5px var(--color-ink), 0 3px 0 rgba(0,0,0,.35); }
+html.theme-royal .hero-panel { border-width: 3px; }
+html.theme-royal .hero-panel::after { background: linear-gradient(105deg, transparent 40%, rgba(140,190,255,.18) 50%, transparent 60%); }
+html.theme-royal .lg-emblem { background: var(--r-gold-frame); filter: drop-shadow(0 2px 0 var(--color-ink)) drop-shadow(0 0 1px var(--color-ink)); }
+html.theme-royal .lg-bar, html.theme-royal .copy-bar, html.theme-royal .wave-bar { background: #050b1e; border-color: #000; box-shadow: inset 0 2px 3px rgba(0,0,0,.6); }
+html.theme-royal .hero-card { border-radius: 14px; box-shadow: 0 0 0 3px var(--r-gold-d), 0 0 0 4.5px var(--color-ink), 0 6px 0 rgba(0,0,0,.4); background-color: #1a3770; }
+html.theme-royal .tab { border-radius: 12px 12px 3px 3px; background: linear-gradient(180deg, #1a3770, #0b1a3e); color: #b9c9e8; }
+html.theme-royal .tab.active { border: 2.5px solid transparent; background: linear-gradient(180deg, #4f86dc, #2353a6) padding-box, var(--r-gold-frame) border-box; }
+html.theme-royal .filter, html.theme-royal .slot { background: linear-gradient(180deg, #1a3770, #0b1a3e); box-shadow: 0 3px 0 rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.12); }
+html.theme-royal .filter.active, html.theme-royal .slot.active { border-color: transparent; background: linear-gradient(180deg, #fff1b0, #f3b832 60%, #b07214) padding-box, var(--r-silver-frame) border-box; }
+html.theme-royal .slot.active .display { color: #fff; }
+
+/* lobby mode buttons: chunkier, framed */
+html.theme-royal .mode-btn { border-radius: 16px; border: 3px solid transparent; box-shadow: 0 0 0 2px var(--color-ink), inset 0 3px 0 rgba(255,255,255,.4), inset 0 -10px 14px rgba(0,0,0,.25), 0 7px 0 rgba(0,0,0,.45), 0 12px 22px rgba(0,0,0,.4); }
+html.theme-royal .mode-btn.pvp { background: linear-gradient(180deg, #ffe58a, #f3b832 50%, #c57a10) padding-box, var(--r-silver-frame) border-box; }
+html.theme-royal .mode-btn.coop { background: linear-gradient(180deg, #8fdcff, #2a8fe6 50%, #134f9e) padding-box, var(--r-gold-frame) border-box; }
+html.theme-royal .play-sub { color: #9fb3d8; }
+html.theme-royal .lobby-B .league-badge { background: var(--r-noise) padding-box, linear-gradient(180deg, rgba(16,38,90,.92), rgba(8,18,48,.92)) padding-box, var(--r-gold-frame) border-box; }
+html.theme-royal .arena-scene { border-radius: 18px; box-shadow: 0 0 0 3px var(--r-gold-d), 0 0 0 5px var(--color-ink), 0 10px 22px rgba(0,0,0,.5); }
+
+/* ---------- battle chrome ---------- */
+html.theme-royal .z-opp {
+  background: var(--r-noise), linear-gradient(180deg, rgba(14,32,74,.96), rgba(8,18,46,.9));
+  border-bottom: 0;
+  box-shadow: 0 2px 0 var(--r-gold-d), 0 4px 0 var(--color-ink), 0 10px 18px rgba(0,0,0,.4);
+}
+html.theme-royal .z-cmd {
+  background: var(--r-noise), var(--r-pattern),
+    radial-gradient(80% 60% at 50% 0%, rgba(90,150,255,.25), transparent 70%),
+    linear-gradient(180deg, #1a3770 0%, #0e2150 45%, #070f28 100%);
+  border-top: 0;
+  box-shadow: 0 -2px 0 var(--r-gold), 0 -4px 0 var(--color-ink), inset 0 2px 0 rgba(255,240,184,.25), 0 -10px 22px rgba(0,0,0,.45);
+}
+html.theme-royal .z-cmd::before { display: none; }
+html.theme-royal .cmd-cards { padding: calc(6 * var(--u)) calc(6 * var(--u)); border-radius: 14px; background: rgba(3,8,24,.45); box-shadow: inset 0 2px 6px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.08); }
+html.theme-royal .cmd-mana { padding: 2px 8px 2px 2px; border-radius: 999px; background: rgba(3,8,24,.55); box-shadow: inset 0 2px 4px rgba(0,0,0,.6), 0 0 0 1.5px rgba(242,193,78,.5); }
+html.theme-royal .wave-pill {
+  border: 2.5px solid transparent;
+  background: linear-gradient(180deg, #1f428a, #0c1d48) padding-box, var(--r-gold-frame) border-box !important;
+  box-shadow: 0 0 0 1.5px var(--color-ink), 0 5px 12px rgba(0,0,0,.5);
+}
+html.theme-royal .wave-pill.boss { background: linear-gradient(180deg, #c22b40, #5e0d1a) padding-box, var(--r-gold-frame) border-box !important; }
+html.theme-royal .incoming { background: linear-gradient(180deg, rgba(14,32,74,.92), rgba(5,11,30,.92)); border-color: var(--r-gold-d); }
+html.theme-royal .crystal-hp { background: rgba(5,11,30,.8); }
+html.theme-royal .emote-btn { box-shadow: 0 0 0 2px var(--r-gold-d); }
+html.theme-royal .tip { background: var(--r-noise), linear-gradient(180deg, #24498c, #0e1d44); border: 2.5px solid var(--r-gold); box-shadow: 0 0 0 2px var(--color-ink), 0 8px 0 rgba(0,0,0,.35), 0 12px 26px rgba(0,0,0,.5); }
+html.theme-royal .tip::after { background: #0e1d44; border-color: var(--r-gold); }
+html.theme-royal .tip.below::after { background: #24498c; }
+html.theme-royal .tip-stats span { background: rgba(3,8,24,.55); }
+
+/* VS screen */
+html.theme-royal .vs-screen { background: var(--r-pattern), radial-gradient(circle at 50% 50%, #1c3d84, #050b1e 75%); }
+html.theme-royal .vs-banner { border: 3px solid transparent; }
+html.theme-royal .vs-banner.top { background: linear-gradient(135deg, #ff8a7a, #c22b40 60%, #6d0f22) padding-box, var(--r-gold-frame) border-box; }
+html.theme-royal .vs-banner.bottom { background: linear-gradient(135deg, #8fdcff, #2a6fd0 60%, #0f2f78) padding-box, var(--r-gold-frame) border-box; }
+html.theme-royal .vs-diamond { background: var(--r-gold-frame); }
+
+/* ---------- detail popup + talent tree ---------- */
+html.theme-royal .detail {
+  border: 3px solid transparent;
+  background: var(--r-noise) padding-box, var(--r-panel) padding-box, var(--r-gold-frame) border-box;
+  box-shadow: 0 0 0 2px var(--color-ink), 0 14px 40px rgba(0,0,0,.6);
+}
+html.theme-royal .splash { border-bottom: 0; box-shadow: 0 2px 0 var(--r-gold-d), 0 4px 0 var(--color-ink); }
+html.theme-royal .splash::after { background: linear-gradient(180deg, transparent 45%, rgba(14,29,68,.85)); }
+html.theme-royal .detail-nav { background: var(--r-noise), linear-gradient(180deg, #13295a, #070f28); border-top: 0; box-shadow: 0 -2px 0 var(--r-gold-d), 0 -4px 0 var(--color-ink); }
+html.theme-royal .dn-tab { color: #9fb3d8; }
+html.theme-royal .dn-tab.active { background: linear-gradient(180deg, #4f86dc, #2353a6) padding-box, var(--r-gold-frame) border-box; border: 2px solid transparent; box-shadow: 0 0 0 1.5px var(--color-ink), 0 4px 0 rgba(0,0,0,.4); }
+html.theme-royal .stat-tile { background: linear-gradient(180deg, #f4f7ff, #c9d4ea); box-shadow: 0 0 0 2px var(--r-gold-d), 0 0 0 3.5px var(--color-ink), 0 4px 0 rgba(0,0,0,.35); border: 0; }
+html.theme-royal .ability, html.theme-royal .sl-row { background: rgba(3,8,24,.45); border: 1.5px solid rgba(242,193,78,.35); }
+html.theme-royal .tt-opt { background: linear-gradient(180deg, #2e5fb4, #173c80); }
+html.theme-royal .tt-opt .caption { color: #d6e2ff; }
+html.theme-royal .tt-opt.chosen { background: linear-gradient(180deg, #57e067, #24a536); }
+html.theme-royal .tt-opt.chosen .caption { color: #0f3d16; }
+html.theme-royal .talent-tree::before { background: linear-gradient(180deg, var(--r-gold), #1a3770 70%); }
+html.theme-royal .tt-soon { background: rgba(3,8,24,.4); }
+html.theme-royal .lore { box-shadow: 0 0 0 2px var(--r-gold-d), 0 0 0 3.5px var(--color-ink), inset 0 0 18px rgba(138,90,51,.35), 0 4px 0 rgba(0,0,0,.3); border: 0; }
+html.theme-royal .lore p::first-letter { color: #1f4a96; }
+
+/* ---------- matchmaking ---------- */
+html.theme-royal .screen-matchmaking { background: var(--r-pattern), radial-gradient(ellipse at 50% 38%, #2f63c4 0%, #13306e 40%, #050b1e 100%); }
+html.theme-royal .mm-tip { background: linear-gradient(180deg, rgba(14,32,74,.9), rgba(5,11,30,.9)) padding-box, var(--r-gold-frame) border-box; border: 2px solid transparent; }
+html.theme-royal .mm-league { background: rgba(5,11,30,.6); border-color: rgba(242,193,78,.5); }
+
+/* ---------- result ---------- */
+html.theme-royal .is-victory { background: radial-gradient(circle at 50% 18%, rgba(255,217,122,.35), transparent 50%), var(--r-pattern), linear-gradient(180deg, #17377a, #050b1e); }
+html.theme-royal .is-defeat { background: radial-gradient(circle at 50% 18%, rgba(255,80,80,.18), transparent 50%), var(--r-pattern), linear-gradient(180deg, #2a1838, #070a1c); }
+html.theme-royal .star { background: #14244a; }
+html.theme-royal .vs-side { border: 3px solid transparent; background: var(--r-panel) padding-box, var(--r-silver-frame) border-box; box-shadow: 0 0 0 1.5px var(--color-ink), 0 5px 0 rgba(0,0,0,.35); }
+html.theme-royal .vs-side.win { background: linear-gradient(180deg, #4fcf60, #1a7a22) padding-box, var(--r-gold-frame) border-box; }
+html.theme-royal .vs-side.lose { background: linear-gradient(180deg, #46557a, #1d2742) padding-box, var(--r-silver-frame) border-box; }
+html.theme-royal .rw-row { border: 2.5px solid transparent; background: var(--r-panel) padding-box, var(--r-silver-frame) border-box; box-shadow: 0 0 0 1.5px var(--color-ink), 0 4px 0 rgba(0,0,0,.35); }
+html.theme-royal .rw-row.total { background: linear-gradient(180deg, #ffe08a, #e9a21f 60%, #b06c10) padding-box, var(--r-gold-frame) border-box; }
+html.theme-royal .waves-won { background: rgba(5,11,30,.6); border-color: rgba(242,193,78,.5); }
+
+/* ---------- intro / tutorial / coming soon ---------- */
+html.theme-royal .tut-bubble { background: var(--r-noise), linear-gradient(180deg, #24498c, #0e1d44); border-color: var(--r-gold); }
+html.theme-royal .coming-soon .panel p { color: #c9d4e6; }

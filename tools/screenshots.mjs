@@ -27,6 +27,7 @@ const pages = [
   ['battle-ember', '?demo=veteran#battle?variant=A&seed=7&biome=ember', false, 9000],
   ['battle-frost', '?demo=veteran#battle?variant=A&seed=7&biome=frost', false, 9000],
   ['battle-storm', '?demo=veteran#battle?variant=A&seed=7&biome=storm', false, 9000],
+  ['lobby-A-classic', '?demo=veteran#lobby?variant=A', false, 900],
   ['battle-coop', '?demo=veteran#battle?variant=A&seed=9&coop=1', false, 9000],
 ];
 const browser = await chromium.launch();
@@ -41,6 +42,9 @@ for (const [w, h] of sizes) {
     await page.goto(base + path, { waitUntil: 'networkidle' });
     if (!path.includes('demo')) await page.evaluate(() => localStorage.clear());
     if (!path.includes('demo') && path.startsWith('#')) await page.reload({ waitUntil: 'networkidle' });
+    const classic = name.endsWith('-classic');
+    await page.evaluate((c) => { const k = 'shardguard.profile.v1'; const p = JSON.parse(localStorage.getItem(k) || 'null'); if (p) { p.settings.theme = c ? 'classic' : 'royal'; localStorage.setItem(k, JSON.stringify(p)); } }, classic);
+    if (classic) await page.reload({ waitUntil: 'networkidle' });
     await page.evaluate(() => document.fonts.ready);
     if (name.startsWith('battle-') && name !== 'battle-vs') {
       // let the VS + countdown pass, then put some guardians on the board
@@ -49,6 +53,7 @@ for (const [w, h] of sizes) {
       await page.waitForTimeout(wait - 5200);
     } else await page.waitForTimeout(wait);
     await page.screenshot({ path: `${out}/${name}-${w}x${h}.png`, fullPage: full, animations: 'disabled' });
+    if (classic) { await page.evaluate(() => { const k = 'shardguard.profile.v1'; const p = JSON.parse(localStorage.getItem(k)); p.settings.theme = 'royal'; localStorage.setItem(k, JSON.stringify(p)); }); }
     if (name === 'collection') {
       // card detail, every tab
       await page.locator('.card-grid .deck-card').first().click({ force: true });

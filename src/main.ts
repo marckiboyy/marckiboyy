@@ -3,6 +3,7 @@ import './styles/components.css';
 import './styles/screens.css';
 import './styles/alive.css';
 import './styles/genre.css';
+import './styles/theme-royal.css';
 import { installFeel } from './ui/feel';
 import { applyTokens } from './tokens';
 import { installViewport } from './layout';

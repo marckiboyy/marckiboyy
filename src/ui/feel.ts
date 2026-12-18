@@ -4,7 +4,7 @@
  * installed once from main.ts.
  */
 import { haptic } from '../app/audio';
-import { profile, onProfile } from '../app/profile';
+import { profile, onProfile, uiTheme } from '../app/profile';
 
 const PRESSABLE = '.btn, .deck-card, .hero-card, .nav-tab, .hero-btn, .tab, .filter, .slot, .seg, .toggle, .league-badge, .emote-btn';
 const TILTABLE = '.meta .deck-card, .meta .hero-card, .detail .splash';
@@ -15,6 +15,7 @@ export function reducedMotion(): boolean {
 
 function applyReduced(): void {
   document.documentElement.classList.toggle('reduced', reducedMotion());
+  document.documentElement.classList.toggle('theme-royal', uiTheme() === 'royal');
 }
 
 export function installFeel(): void {
