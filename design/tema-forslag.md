@@ -1,3 +1,5 @@
+> **Status: Erstattet.** Det godkendte design ligger i `design-workspace/` (guardians: Archer, Ember Mage, Frost Sprite, Stone Golem, Storm Pixie; ingen fraktioner i v1). Dette dokument er kun gemt som mulig baggrundshistorie/inspiration og er ikke en spec.
+
 # ShardGuard TD – temaforslag (originalt univers)
 
 Samme *stemning* som genren (farverig cartoon-fantasy, chunky UI, sjove monstre), men eget univers, egne figurer og egne mekanik-navne.

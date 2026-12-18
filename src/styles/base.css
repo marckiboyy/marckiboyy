@@ -1,0 +1,63 @@
+/* Base shell: full viewport, safe areas, design-system type. Token values come
+   from src/tokens.ts (applyTokens) as CSS custom properties. */
+@import '@fontsource/lilita-one/400.css';
+@import '@fontsource/fredoka/500.css';
+@import '@fontsource/fredoka/600.css';
+
+:root {
+  --s: 1;
+  --u: calc(var(--s) * 1px);
+  --font-display: 'Lilita One', system-ui, sans-serif;
+  --font-body: 'Fredoka', system-ui, sans-serif;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --shadow-panel: 0 6px 0 rgba(0, 0, 0, 0.25), 0 10px 24px rgba(0, 0, 0, 0.35);
+  --ease-back: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100dvw;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--color-purple-deep);
+  color: var(--color-white);
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: max(12.5px, calc(var(--fs-body) * var(--u)));
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Display type: white/gold fill, ink stroke ~12% of size, soft drop shadow */
+.display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  color: var(--color-white);
+  -webkit-text-stroke: calc(var(--stroke-ratio) * 2em) var(--color-ink);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  line-height: 1.05;
+}
+.display.gold { color: var(--color-gold-main); }
+.display.xl { font-size: calc(var(--fs-displayXl) * var(--u)); }
+.display.lg { font-size: calc(var(--fs-displayLg) * var(--u)); }
+.display.md { font-size: calc(var(--fs-displayMd) * var(--u)); }
+.display.sm { font-size: max(12.5px, calc(var(--fs-displaySm) * var(--u))); }
+.caption { font-size: max(12.5px, calc(var(--fs-captionMin) * var(--u))); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

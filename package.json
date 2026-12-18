@@ -1,0 +1,26 @@
+{
+  "name": "shardguard-td",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "assets": "python3 -I tools/extract_guardians.py design-workspace/assets/guardians public/assets/guardians && python3 -I tools/extract_sheet.py design-workspace/assets/sheets/enemies-sheet.webp public/assets/enemies slime-idle imp-runner-idle brute-idle gloomhorn-boss-idle",
+    "shots": "node tools/screenshots.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource/fredoka": "^5.3.1",
+    "@fontsource/lilita-one": "^5.3.1",
+    "pixi.js": "^8.23.0"
+  }
+}
