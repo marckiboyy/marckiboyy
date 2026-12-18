@@ -68,6 +68,32 @@ export function summonButton(cost: number, state: 'affordable' | 'unaffordable' 
   return b;
 }
 
+/** Update a SUMMON button in place so press feedback and loops are not reset. */
+export function updateSummonButton(b: HTMLElement, cost: number, state: 'affordable' | 'unaffordable' | 'full'): void {
+  const label = b.querySelector<HTMLElement>('.label')!;
+  const text = state === 'full' ? 'MERGE FIRST' : 'SUMMON';
+  if (label.textContent !== text) {
+    label.textContent = text;
+    label.style.fontSize = state === 'full' ? 'calc(var(--fs-displayMd) * var(--u))' : '';
+  }
+  const c = b.querySelector('.cost')!;
+  c.lastChild!.textContent = String(cost);
+  b.classList.toggle('is-affordable', state === 'affordable');
+  b.classList.toggle('is-unaffordable', state === 'unaffordable');
+  b.classList.toggle('is-disabled', state === 'full');
+  b.toggleAttribute('aria-disabled', state === 'full');
+}
+
+/** Update a hero button in place; returns true when it just became ready. */
+export function updateHeroButton(b: HTMLElement, charge: number): boolean {
+  const c = Math.max(0, Math.min(1, charge));
+  b.style.setProperty('--charge', String(c));
+  const wasReady = b.classList.contains('is-ready');
+  b.classList.toggle('is-ready', c >= 1);
+  b.setAttribute('aria-label', c >= 1 ? 'Hero ready' : `Hero charging ${Math.round(c * 100)}%`);
+  return c >= 1 && !wasReady;
+}
+
 export function panel(title: string | null, body: Node[], ribbonColor: '' | 'gold' | 'red' = ''): HTMLDivElement {
   const p = el('div', 'panel');
   for (let i = 0; i < 4; i++) p.append(el('span', 'stud'));

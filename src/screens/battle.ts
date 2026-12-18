@@ -14,7 +14,7 @@ import { BattleRenderer, loadBattleAssets } from '../battle/renderer';
 import { tileAt, tileCenter } from '../battle/geometry';
 import { profile, saveProfile } from '../app/profile';
 import type { ScreenCtx } from '../app/router';
-import { button, deckCard, displayText, hearts, heroButton, manaCounter, popup, roundButton, speedButton, summonButton, toast } from '../ui/components';
+import { button, deckCard, displayText, hearts, heroButton, manaCounter, popup, roundButton, speedButton, summonButton, toast, updateHeroButton, updateSummonButton } from '../ui/components';
 import { sfx, haptic } from '../app/audio';
 
 export const HERO_PORTRAIT = 'assets/hero/crystal-archer-queen-portrait.webp';
@@ -105,11 +105,14 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
 
   // command zone
   const mana = manaCounter(100);
+  const manaText = mana.querySelector('.display')!;
+  let shownMana = 100;
+  let hudDt = 0.016;
   mana.classList.add('cmd-mana');
-  let summon = summonButton(10);
+  const summon = summonButton(10);
   const heroWrap = document.createElement('div');
   heroWrap.className = 'cmd-hero';
-  let hero = heroButton(HERO_PORTRAIT, 0);
+  const hero = heroButton(HERO_PORTRAIT, 0);
   const emote = document.createElement('button');
   emote.className = 'emote-btn';
   emote.type = 'button';
@@ -128,28 +131,29 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
   else cmd.append(cardsRow, summonRow);
 
   let cards: HTMLElement[] = [];
-  let cardKey = '';
+  const cardLv: number[] = [];
   function renderCards(): void {
     const s = match.sides[0];
-    const key = deck.map((d) => `${d}:${s.upgrades[d]}:${s.mana >= (upgradeCost(s.upgrades[d]) ?? Infinity)}`).join('|');
-    if (key === cardKey) return;
-    cardKey = key;
-    cardsRow.innerHTML = '';
-    cards = deck.map((d, i) => {
+    // cards are rebuilt only when their level changes; affordability toggles in place
+    deck.forEach((d, i) => {
       const lvl = s.upgrades[d];
       const cost = upgradeCost(lvl);
-      const c = deckCard({
-        name: GUARDIAN_BY_ID[d].name, art: cardArt(d), level: cost === null ? 'MAX' : lvl, cost: cost ?? 0,
-        rarity: GUARDIAN_BY_ID[d].rarity, state: cost === null ? 'normal' : s.mana >= cost ? 'affordable' : 'unaffordable',
-      });
-      c.addEventListener('click', () => doUpgrade(i));
-      cardsRow.append(c);
-      return c;
+      if (cardLv[i] !== lvl) {
+        const c = deckCard({ name: GUARDIAN_BY_ID[d].name, art: cardArt(d), level: cost === null ? 'MAX' : lvl, cost: cost ?? 0, rarity: GUARDIAN_BY_ID[d].rarity });
+        c.style.setProperty('--i', String(i));
+        c.addEventListener('click', () => doUpgrade(i));
+        if (cards[i]) { c.classList.add('level-up'); cards[i].replaceWith(c); } else cardsRow.append(c);
+        cards[i] = c;
+        cardLv[i] = lvl;
+      }
+      cards[i].classList.toggle('is-affordable', cost !== null && s.mana >= cost);
+      cards[i].classList.toggle('is-unaffordable', cost !== null && s.mana < cost);
     });
   }
 
   // ---------- renderer ----------
   const renderer = new BattleRenderer();
+  if (profile().settings.reducedMotion) renderer.reduced = true;
   let disposed = false;
   let paused = !opts.skipVs;
   let speed: 1 | 2 = p.settings.speed;
@@ -291,6 +295,7 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
       slider('Music', 'music'), slider('Sound', 'sfx'),
       toggle('Vibration', () => profile().settings.vibration, (v) => saveProfile((pp) => (pp.settings.vibration = v))),
       toggle('Speed 2x', () => speed === 2, (v) => setSpeed(v ? 2 : 1)),
+      toggle('Reduce motion', () => profile().settings.reducedMotion, (v) => { saveProfile((pp) => (pp.settings.reducedMotion = v)); renderer.reduced = v; }),
       resume, forfeit,
     );
     const pop = popup('PAUSED', [body], () => (paused = false));
@@ -383,16 +388,24 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
   canvasHost.addEventListener('pointercancel', onUp);
 
   // ---------- HUD refresh ----------
-  let lastMana = -1;
+  let lastMana = 100;
   let lastSummonKey = '';
   let lastHeroCharge = -1;
   let heartsKey = '';
   function refreshHud(): void {
     const s = match.sides[0];
     const r = match.sides[1];
+    // mana rolls toward its value; gains pop, spends dip
     if (s.mana !== lastMana) {
+      mana.classList.remove('gain', 'spend');
+      void mana.offsetWidth;
+      mana.classList.add(s.mana > lastMana ? 'gain' : 'spend');
       lastMana = s.mana;
-      mana.querySelector('.display')!.textContent = String(s.mana);
+    }
+    if (Math.round(shownMana) !== s.mana) {
+      shownMana += (s.mana - shownMana) * Math.min(1, hudDt * 14);
+      if (Math.abs(s.mana - shownMana) < 0.5) shownMana = s.mana;
+      manaText.textContent = String(Math.round(shownMana));
     }
     const cost = match.summonCost(0);
     const full = s.tiles.every(Boolean);
@@ -400,16 +413,17 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
     const sk = `${cost}:${state}`;
     if (sk !== lastSummonKey) {
       lastSummonKey = sk;
-      const nb = summonButton(cost, state);
-      summon.replaceWith(nb);
-      summon = nb;
+      updateSummonButton(summon, cost, state);
     }
     const charge = Math.round(s.heroCharge * 50) / 50;
     if (charge !== lastHeroCharge) {
       lastHeroCharge = charge;
-      const nh = heroButton(HERO_PORTRAIT, s.heroCharge);
-      hero.replaceWith(nh);
-      hero = nh;
+      if (updateHeroButton(hero, s.heroCharge)) {
+        hero.classList.remove('ready-burst');
+        void hero.offsetWidth;
+        hero.classList.add('ready-burst');
+        haptic(25);
+      }
       oppHero.style.setProperty('--charge', String(r.heroCharge));
     }
     const hk = `${s.hearts}:${r.hearts}`;
@@ -548,6 +562,7 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
       }
     }
     renderer.update(match, paused ? 0 : realDt * speed, paused ? 0 : realDt);
+    hudDt = realDt;
     refreshHud();
     hooks.onFrame?.(api);
     raf = requestAnimationFrame(frame);

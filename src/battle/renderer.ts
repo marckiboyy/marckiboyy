@@ -3,7 +3,8 @@
  * Layers per arena: path → tray/tiles → buff marks → rank shapes → figures → mobs
  * → projectiles → effects → numbers.
  */
-import { Application, Assets, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { Application, Assets, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
+import { paintGround, paintRipples, paintTree, paintCloudShadow, paintSwirl, paintGlow, riverBand } from './terrain';
 import { tokens } from '../tokens';
 import { ENEMIES } from '../game/enemies';
 import { GUARDIAN_BY_ID } from '../game/units';
@@ -46,9 +47,15 @@ interface UnitView {
   lifted: boolean;
   tile: number;
   def: string;
+  shadow: Graphics;
+  kick: number; // 0..1 recoil after a shot
+  phase: number; // idle breathing offset
 }
 
-interface MobView { root: Container; spr: Sprite; hp: Graphics; flash: number; baseScale: number; lastX: number }
+interface MobView { root: Container; spr: Sprite; hp: Graphics; flash: number; baseScale: number; lastX: number; shadow: Graphics }
+
+interface Swayer { spr: Sprite; phase: number; amp: number }
+interface Drifter { spr: Sprite; vx: number; vy: number; phase: number; life?: number }
 
 interface Particle { g: Graphics; vx: number; vy: number; life: number; max: number }
 
@@ -58,7 +65,20 @@ export class BattleRenderer {
   app!: Application;
   geoms!: [ArenaGeom, ArenaGeom];
   private world = new Container();
-  private bg = new Graphics();
+  private bg = new Container();
+  private ambient = new Container(); // trees, portal, gate glow: above the ground, below units
+  private canopy = new Container(); // tree tops that units/mobs walk under
+  private sky = new Container(); // cloud shadows + motes over everything
+  private water: TilingSprite[] = [];
+  private swayers: Swayer[] = [];
+  private clouds: Drifter[] = [];
+  private motes: Drifter[] = [];
+  private portals: Sprite[] = [];
+  private glows: Sprite[] = [];
+  private ownedTextures: Texture[] = [];
+  private full = { w: 0, h: 0 };
+  /** Fewer, gentler ambient loops (settings or OS reduced-motion). */
+  reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private arenaLayers: { base: Container; shapes: Container; figs: Container; mobs: Container; proj: Container }[] = [];
   private fx = new Container();
   private nums = new Container();
@@ -88,16 +108,18 @@ export class BattleRenderer {
     host.append(this.app.canvas);
     this.app.canvas.style.touchAction = 'none';
     this.app.stage.addChild(this.world);
-    this.world.addChild(this.bg);
+    this.world.addChild(this.bg, this.ambient);
     for (let i = 0; i < 2; i++) {
       const l = { base: new Container(), shapes: new Container(), figs: new Container(), mobs: new Container(), proj: new Container() };
       this.world.addChild(l.base, l.shapes);
       this.arenaLayers.push(l);
     }
     this.world.addChild(this.highlight);
+    for (const l of this.arenaLayers) this.world.addChild(l.mobs);
     for (const l of this.arenaLayers) this.world.addChild(l.figs);
-    for (const l of this.arenaLayers) this.world.addChild(l.mobs, l.proj);
-    this.world.addChild(this.fx, this.nums);
+    this.world.addChild(this.canopy);
+    for (const l of this.arenaLayers) this.world.addChild(l.proj);
+    this.world.addChild(this.fx, this.sky, this.nums);
   }
 
   /** Recompute geometry from the two arena rectangles and the river strip. */
@@ -109,85 +131,145 @@ export class BattleRenderer {
     this.units.clear();
   }
 
+  private own(c: HTMLCanvasElement): Texture {
+    const t = Texture.from(c);
+    this.ownedTextures.push(t);
+    return t;
+  }
+
   private drawBackground(full: { w: number; h: number }, river: Rect): void {
-    const g = this.bg.clear();
-    g.rect(0, 0, full.w, full.h).fill(hex(C.grass));
-    // soft lighter patches for depth
-    for (let i = 0; i < 14; i++) {
-      const x = ((i * 97) % 100) / 100 * full.w;
-      const y = ((i * 53) % 100) / 100 * full.h;
-      g.ellipse(x, y, 60, 26).fill({ color: 0xffffff, alpha: 0.06 });
+    // free the previous layout's painted textures
+    for (const c of [this.bg, this.ambient, this.canopy, this.sky]) c.removeChildren().forEach((ch) => ch.destroy());
+    for (const t of this.ownedTextures) t.destroy(true);
+    this.ownedTextures = [];
+    this.water = [];
+    this.swayers = [];
+    this.clouds = [];
+    this.motes = [];
+    this.portals = [];
+    this.glows = [];
+    this.full = full;
+    const res = Math.min(window.devicePixelRatio || 1, 2);
+    const ground = new Sprite(this.own(paintGround({ w: full.w, h: full.h, res, river, geoms: this.geoms })));
+    ground.scale.set(1 / res);
+    this.bg.addChild(ground);
+    // water surface: two ripple layers drifting at different speeds, plus glints
+    const band = riverBand(river);
+    const wy = band.y + 2, wh = band.h - 4;
+    for (let i = 0; i < 2; i++) {
+      const tex = this.own(paintRipples(256, wh, res, 7 + i));
+      const ts = new TilingSprite({ texture: tex, width: full.w * res, height: wh * res });
+      ts.scale.set(1 / res);
+      ts.position.set(0, wy);
+      ts.alpha = i ? 0.55 : 0.8;
+      this.water.push(ts);
+      this.bg.addChild(ts);
     }
-    // river with banks
-    const rh = Math.max(river.h + 18, 30);
-    const ry = river.y + river.h / 2 - rh / 2;
-    g.rect(0, ry - 5, full.w, rh + 10).fill(0x5a9c3c);
-    g.rect(0, ry, full.w, rh).fill(hex(C.river));
-    g.rect(0, ry, full.w, 4).fill({ color: 0xffffff, alpha: 0.35 });
-    for (let x = 10; x < full.w; x += 46) g.roundRect(x, ry + rh * 0.55, 18, 3, 2).fill({ color: 0xffffff, alpha: 0.4 });
+    const glint = this.own(paintGlow(32));
+    for (let i = 0; i < Math.round(full.w / 40); i++) {
+      const g = new Sprite(glint);
+      g.anchor.set(0.5);
+      g.scale.set(0.25 + Math.random() * 0.2, 0.12);
+      g.position.set(Math.random() * full.w, wy + wh * (0.2 + Math.random() * 0.6));
+      this.glows.push(g);
+      this.bg.addChild(g);
+    }
+    // drifting cloud shadows over the whole field
+    for (let i = 0; i < 3; i++) {
+      const cw = full.w * (0.7 + Math.random() * 0.4), ch = cw * 0.45;
+      const c = new Sprite(this.own(paintCloudShadow(Math.round(cw), Math.round(ch), 11 + i)));
+      c.alpha = 0.16;
+      c.position.set(Math.random() * full.w - cw / 2, (i / 3) * full.h + Math.random() * full.h * 0.2);
+      this.clouds.push({ spr: c, vx: 6 + Math.random() * 5, vy: 1.5, phase: 0 });
+      this.sky.addChild(c);
+    }
+    // pollen / fireflies
+    const mote = this.own(paintGlow(16, '255,250,210'));
+    for (let i = 0; i < 18; i++) {
+      const m = new Sprite(mote);
+      m.anchor.set(0.5);
+      m.scale.set(0.25 + Math.random() * 0.35);
+      m.position.set(Math.random() * full.w, Math.random() * full.h);
+      m.blendMode = 'add';
+      this.motes.push({ spr: m, vx: (Math.random() - 0.5) * 8, vy: -4 - Math.random() * 8, phase: Math.random() * 6 });
+      this.sky.addChild(m);
+    }
   }
 
   private drawArena(layer: Container, ag: ArenaGeom): void {
+    // ground, path, tray and slabs are painted in terrain.ts; here: live props
     layer.removeChildren().forEach((c) => c.destroy());
-    const g = new Graphics();
-    layer.addChild(g);
+    const res = Math.min(window.devicePixelRatio || 1, 2);
     const trim = ag.side === 0 ? hex(C.blue.mana) : hex(C.red.danger);
-    // dressing: rocks + trees at the arena edges (environment, not character art)
+    // trees on the outer margins, partly off-screen for depth
     const r = ag.rect;
-    const dress = (x: number, y: number, s: number, tree: boolean) => {
-      if (tree) {
-        g.ellipse(x, y + s * 0.55, s * 0.55, s * 0.18).fill({ color: 0x000000, alpha: 0.18 });
-        g.poly([x, y - s * 0.9, x - s * 0.5, y + s * 0.3, x + s * 0.5, y + s * 0.3]).fill(0x2f8f4e).stroke({ width: 2, color: hex(C.ink) });
-        g.poly([x, y - s * 1.2, x - s * 0.38, y - s * 0.2, x + s * 0.38, y - s * 0.2]).fill(0x3fae5e).stroke({ width: 2, color: hex(C.ink) });
-      } else {
-        g.ellipse(x, y, s * 0.5, s * 0.34).fill(0x9aa0ad).stroke({ width: 2, color: hex(C.ink) });
-        g.ellipse(x - s * 0.12, y - s * 0.1, s * 0.18, s * 0.1).fill({ color: 0xffffff, alpha: 0.5 });
-      }
+    const marginL = ag.path[0].x - ag.pathW / 2 - r.x;
+    const marginR = r.x + r.w - (ag.gate.x + ag.pathW / 2);
+    const size = Math.max(34, Math.min(64, ag.tile * 0.95));
+    const treeAt = (x: number, y: number, seed: number, k = 1) => {
+      const t = new Sprite(this.own(paintTree(size * k, res, seed)));
+      t.anchor.set(0.5, 0.92);
+      t.scale.set(1 / res);
+      t.position.set(x, y);
+      const sh = new Graphics().ellipse(x + size * k * 0.18, y + 2, size * k * 0.42, size * k * 0.13).fill({ color: 0x0a1e0a, alpha: 0.28 });
+      this.ambient.addChild(sh);
+      this.canopy.addChild(t);
+      this.swayers.push({ spr: t, phase: seed * 1.7, amp: 0.035 });
     };
-    const edgeL = ag.path[0].x - ag.pathW;
-    const edgeR = ag.gate.x + ag.pathW;
-    if (edgeL - r.x > 14) { dress(r.x + (edgeL - r.x) / 2, r.y + r.h * 0.35, Math.min(26, edgeL - r.x), true); dress(r.x + (edgeL - r.x) / 2, r.y + r.h * 0.8, 16, false); }
-    if (r.x + r.w - edgeR > 14) { dress(edgeR + (r.x + r.w - edgeR) / 2, r.y + r.h * 0.6, Math.min(26, r.x + r.w - edgeR), true); }
-    // sandy U-path with depth
-    const pts = ag.path.flatMap((p) => [p.x, p.y]);
-    g.moveTo(pts[0], pts[1]);
-    for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
-    g.stroke({ width: ag.pathW + 6, color: 0xa86f3a, join: 'round', cap: 'round' });
-    g.moveTo(pts[0], pts[1]);
-    for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
-    g.stroke({ width: ag.pathW, color: hex(C.sand.path), join: 'round', cap: 'round' });
-    // path pebbles
-    for (let d = 0.04; d < 1; d += 0.06) {
-      const p = pointOnPath(ag, d);
-      g.circle(p.x + ((d * 37) % 1 - 0.5) * ag.pathW * 0.5, p.y + ((d * 53) % 1 - 0.5) * ag.pathW * 0.5, 1.6).fill({ color: 0xffffff, alpha: 0.35 });
-    }
-    // spawn portal + crystal gate
+    const yA = r.y + r.h * 0.42, yB = r.y + r.h * 0.95;
+    treeAt(r.x + Math.min(marginL * 0.35, 6), ag.side === 0 ? yA : yA - r.h * 0.15, 3 + ag.side * 10);
+    treeAt(r.x + r.w - Math.min(marginR * 0.35, 6), ag.side === 0 ? yB : yB - r.h * 0.35, 5 + ag.side * 10, 0.85);
+    // spawn portal: rotating swirl inside a stone ring
     const sp = ag.spawn;
-    g.ellipse(sp.x, sp.y, ag.pathW * 0.75, ag.pathW * 0.45).fill(0x5b2a8c).stroke({ width: 3, color: hex(C.ink) });
-    g.ellipse(sp.x, sp.y, ag.pathW * 0.5, ag.pathW * 0.28).fill(hex(C.purple.bright));
+    const ring = new Graphics()
+      .ellipse(sp.x, sp.y, ag.pathW * 0.78, ag.pathW * 0.48).fill(0x2d1748).stroke({ width: 3, color: hex(C.ink) })
+      .ellipse(sp.x, sp.y - 1, ag.pathW * 0.7, ag.pathW * 0.42).stroke({ width: 2, color: 0x9b8fb3, alpha: 0.8 });
+    layer.addChild(ring);
+    const sw = new Sprite(this.own(paintSwirl(Math.round(ag.pathW * 1.2), res)));
+    sw.anchor.set(0.5);
+    sw.scale.set(1 / res, 0.6 / res);
+    sw.position.set(sp.x, sp.y);
+    this.portals.push(sw);
+    layer.addChild(sw);
+    // crystal gate with a breathing glow
     const gt = ag.gate;
-    g.roundRect(gt.x - ag.pathW * 0.6, gt.y - ag.pathW * 0.4, ag.pathW * 1.2, ag.pathW * 0.8, 6).fill(0x8a8f9c).stroke({ width: 3, color: hex(C.ink) });
-    g.poly([gt.x, gt.y - ag.pathW * 0.55, gt.x - ag.pathW * 0.22, gt.y, gt.x, gt.y + ag.pathW * 0.3, gt.x + ag.pathW * 0.22, gt.y]).fill(trim).stroke({ width: 2, color: hex(C.ink) });
-    // stone tray: contact shadow, lip, rim, trim
-    const t = ag.tray;
-    g.roundRect(t.x + 2, t.y + 8, t.w, t.h, 14).fill({ color: 0x000000, alpha: 0.22 });
-    g.roundRect(t.x, t.y + 5, t.w, t.h, 14).fill(0x8f8778);
-    g.roundRect(t.x, t.y, t.w, t.h, 14).fill(0xb9b1a0).stroke({ width: 3, color: hex(C.ink) });
-    g.roundRect(t.x + 3, t.y + 3, t.w - 6, 5, 3).fill({ color: 0xffffff, alpha: 0.35 });
+    const glow = new Sprite(this.own(paintGlow(64, ag.side === 0 ? '53,182,255' : '230,59,59')));
+    glow.anchor.set(0.5);
+    glow.position.set(gt.x, gt.y - ag.pathW * 0.15);
+    glow.scale.set((ag.pathW * 1.6) / 64);
+    glow.blendMode = 'add';
+    this.glows.push(glow);
+    const cr = new Graphics()
+      .poly([gt.x, gt.y - ag.pathW * 0.62, gt.x - ag.pathW * 0.24, gt.y - ag.pathW * 0.08, gt.x, gt.y + ag.pathW * 0.22, gt.x + ag.pathW * 0.24, gt.y - ag.pathW * 0.08])
+      .fill(trim).stroke({ width: 2, color: hex(C.ink) })
+      .poly([gt.x, gt.y - ag.pathW * 0.56, gt.x - ag.pathW * 0.13, gt.y - ag.pathW * 0.1, gt.x, gt.y - ag.pathW * 0.02])
+      .fill({ color: 0xffffff, alpha: 0.55 });
+    layer.addChild(glow, cr);
     // trim banner on the river side
-    const ty = ag.side === 0 ? t.y - 4 : t.y + t.h - 4;
-    g.roundRect(t.x + t.w / 2 - ag.tile * 0.6, ty, ag.tile * 1.2, 8, 3).fill(trim).stroke({ width: 2, color: hex(C.ink) });
-    // checker tiles
-    const b = ag.board;
-    for (let r2 = 0; r2 < 3; r2++) {
-      for (let c = 0; c < 5; c++) {
-        const light = (r2 + c) % 2 === 0;
-        const x = b.x + c * ag.tile + 2;
-        const y = b.y + r2 * ag.tile + 2;
-        const s = ag.tile - 4;
-        g.roundRect(x, y, s, s, tokens.radius.tile).fill(light ? hex(C.stone.light) : hex(C.stone.mid));
-        g.roundRect(x, y + s - 3, s, 3, 2).fill({ color: 0x000000, alpha: 0.08 });
-      }
+    const t = ag.tray;
+    const ty = ag.side === 0 ? t.y - 4 : t.y + t.h + 2;
+    layer.addChild(new Graphics().roundRect(t.x + t.w / 2 - ag.tile * 0.6, ty, ag.tile * 1.2, 8, 3).fill(trim).stroke({ width: 2, color: hex(C.ink) }));
+  }
+
+  /** Ambient loops: water, trees, clouds, motes, portal, glows. */
+  private ambientTick(dt: number): void {
+    const k = this.reduced ? 0.25 : 1;
+    const t = this.time;
+    this.water.forEach((w, i) => (w.tilePosition.x += (i ? -9 : 14) * dt * k * 2));
+    for (const s of this.swayers) s.spr.skew.x = Math.sin(t * 1.3 + s.phase) * s.amp * k;
+    for (const p of this.portals) p.rotation -= dt * 1.6 * k;
+    this.glows.forEach((g, i) => (g.alpha = 0.55 + 0.45 * Math.sin(t * (2 + (i % 3) * 0.7) + i * 1.3)));
+    if (this.reduced) return;
+    for (const c of this.clouds) {
+      c.spr.x += c.vx * dt;
+      c.spr.y += c.vy * dt;
+      if (c.spr.x > this.full.w) { c.spr.x = -c.spr.width; c.spr.y = Math.random() * this.full.h * 0.8; }
+    }
+    for (const m of this.motes) {
+      m.spr.x += (m.vx + Math.sin(t + m.phase) * 6) * dt;
+      m.spr.y += m.vy * dt;
+      m.spr.alpha = 0.35 + 0.35 * Math.sin(t * 2 + m.phase);
+      if (m.spr.y < -10) { m.spr.y = this.full.h + 10; m.spr.x = Math.random() * this.full.w; }
     }
   }
 
@@ -257,10 +339,11 @@ export class BattleRenderer {
     const w = ag.tile * 1.0; // figure 92–110% of tile width
     fig.scale.set(w / fig.texture.width);
     const mark = new Graphics();
-    root.addChild(mark, fig);
+    const shadow = new Graphics().ellipse(0, ag.tile * 0.3, ag.tile * 0.3, ag.tile * 0.09).fill({ color: 0x1a0e05, alpha: 0.3 });
+    root.addChild(shadow, mark, fig);
     this.arenaLayers[side].figs.addChild(root);
     const facing = side === 0 ? -Math.PI / 2 : Math.PI / 2;
-    return { uid: u.uid, root, shape, fig, mark, pips, base, facing, lifted: false, tile, def: u.def };
+    return { uid: u.uid, root, shape, fig, mark, pips, base, facing, lifted: false, tile, def: u.def, shadow, kick: 0, phase: u.uid * 0.9 };
   }
 
   private removeUnitView(v: UnitView): void {
@@ -297,6 +380,11 @@ export class BattleRenderer {
           const v = this.units.get(e.unit.uid);
           if (v) setTimeout(() => this.mergePop(v), MS.mergeGlide);
           if (v) v.root.scale.set(0.01);
+          break;
+        }
+        case 'shoot': {
+          const v = [...this.units.values()].find((u) => u.tile === e.projectile.from && this.arenaOf(u) === e.side);
+          if (v) v.kick = 1;
           break;
         }
         case 'hit': this.onHit(e.side, e.mobUid, e.damage, e.crit); break;
@@ -505,6 +593,7 @@ export class BattleRenderer {
   // ---------- per-frame ----------
   update(match: Match, dt: number, realDt: number): void {
     this.time += realDt;
+    this.ambientTick(realDt);
     this.syncUnits(match);
     // animations
     for (const a of [...this.anims]) {
@@ -537,7 +626,15 @@ export class BattleRenderer {
         const baseFacing = side === 0 ? -Math.PI / 2 : Math.PI / 2;
         v.fig.rotation = v.facing - baseFacing;
         const ls = v.lifted ? 1.18 : 1;
-        v.fig.scale.set((ag.tile / v.fig.texture.width) * ls);
+        // idle breathing + recoil kick away from the target after each shot
+        const breath = this.reduced ? 0 : Math.sin(this.time * 2.6 + v.phase) * 0.025;
+        v.kick = Math.max(0, v.kick - realDt * 7);
+        const kick = v.kick * v.kick;
+        const base = (ag.tile / v.fig.texture.width) * ls;
+        v.fig.scale.set(base * (1 - breath * 0.5 + kick * 0.06), base * (1 + breath - kick * 0.08));
+        v.fig.position.set(-Math.cos(v.facing) * kick * ag.tile * 0.07, -Math.sin(v.facing) * kick * ag.tile * 0.07 - (v.lifted ? ag.tile * 0.12 : 0));
+        v.shadow.scale.set(v.lifted ? 0.8 : 1 - breath);
+        v.shadow.alpha = v.lifted ? 0.5 : 1;
         v.fig.tint = u.petrifiedFor > 0 ? 0x8a8a8a : 0xffffff;
         v.mark.clear();
         if (u.marked) {
@@ -567,21 +664,28 @@ export class BattleRenderer {
           const baseScale = (ag.pathW * widthFrac * (def.boss ? 1.6 : 1.25)) / spr.texture.width;
           spr.scale.set(baseScale);
           const root = new Container();
-          const shadow = new Graphics().ellipse(0, 0, ag.pathW * widthFrac * 0.5, ag.pathW * 0.14).fill({ color: 0x000000, alpha: 0.2 });
+          const shadow = new Graphics().ellipse(0, 0, ag.pathW * widthFrac * 0.5, ag.pathW * 0.14).fill({ color: 0x1a0e05, alpha: 0.32 });
           const hp = new Graphics();
           root.addChild(shadow, spr, hp);
           this.arenaLayers[side].mobs.addChild(root);
-          v = { root, spr, hp, flash: 0, baseScale, lastX: 0 };
+          v = { root, spr, hp, flash: 0, baseScale, lastX: 0, shadow };
           this.mobs.set(m.uid, v);
           root.alpha = 0;
           const vv = v;
           this.anim(0.2, (k) => (vv.root.alpha = k));
         }
         const p = this.mobPos(side as SideId, m);
-        const bob = Math.abs(Math.sin(this.time * 8 + m.uid)) * 2;
-        v.root.position.set(p.x, p.y - bob);
+        // hop-walk: body lifts and stretches, lands and squashes; shadow stays on the ground
+        const slow = m.slowFor > 0 ? 0.5 : 1;
+        const ph = this.time * 8 * slow + m.uid;
+        const hop = Math.abs(Math.sin(ph));
+        v.root.position.set(p.x, p.y);
+        v.spr.y = -hop * 3;
+        v.shadow.scale.set(1 - hop * 0.18);
         const facingLeft = Math.cos(p.dir) < -0.1;
-        v.spr.scale.x = (facingLeft ? -1 : 1) * Math.abs(v.baseScale);
+        const sq = 1 + (hop - 0.5) * 0.08;
+        v.spr.scale.set((facingLeft ? -1 : 1) * Math.abs(v.baseScale) / Math.sqrt(sq), v.baseScale * sq);
+        v.spr.rotation = Math.sin(ph) * 0.05;
         v.spr.tint = v.flash > 0 ? 0xffd0d0 : m.slowFor > 0 ? 0xa8e6ff : 0xffffff;
         if (v.flash > 0) v.flash -= realDt;
         const w = Math.max(18, v.spr.width * 0.8);

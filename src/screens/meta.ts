@@ -4,6 +4,8 @@
  * random chests, no offer popups (v1 rules).
  */
 import type { ScreenCtx, ScreenName } from '../app/router';
+import { countUp, motes } from '../ui/feel';
+import { paintScenery } from '../battle/terrain';
 import { CARD_MAX_LEVEL, cardUpgradeCost, league, LEAGUES, profile, saveProfile, onProfile, type Profile } from '../app/profile';
 import { GUARDIANS, GUARDIAN_BY_ID, type GuardianDef } from '../game/units';
 import { HERO } from '../game/state';
@@ -89,7 +91,17 @@ export function settingsPopup(): void {
   const row = document.createElement('div');
   row.className = 'btn-row';
   row.append(replay, reset);
-  body.append(choice('Battle layout', 'battle'), choice('Lobby layout', 'lobby'), note, vol('Music', 'music'), vol('Sound', 'sfx'), row);
+  const motion = document.createElement('div');
+  motion.className = 'set-row';
+  motion.innerHTML = '<span class="display sm">Reduce motion</span>';
+  const mt = document.createElement('button');
+  mt.type = 'button';
+  mt.className = 'toggle';
+  const paint = () => { const on = profile().settings.reducedMotion; mt.classList.toggle('on', on); mt.textContent = on ? 'ON' : 'OFF'; };
+  mt.addEventListener('click', () => { saveProfile((pp) => (pp.settings.reducedMotion = !pp.settings.reducedMotion)); paint(); });
+  paint();
+  motion.append(mt);
+  body.append(choice('Battle layout', 'battle'), choice('Lobby layout', 'lobby'), note, vol('Music', 'music'), vol('Sound', 'sfx'), motion, row);
   document.body.append(popup('SETTINGS', [body]));
 }
 
@@ -153,8 +165,16 @@ function chrome(ctx: ScreenCtx, active: ScreenName, content: HTMLElement): () =>
   const main = document.createElement('main');
   main.className = 'meta-main';
   main.append(content);
-  root.append(top, main, bottomNav(ctx, active));
-  return onProfile((p) => top.replaceChildren(currencyBar(p)));
+  root.append(motes(), top, main, bottomNav(ctx, active));
+  let shown = { gold: profile().gold, shards: profile().shards };
+  return onProfile((p) => {
+    top.replaceChildren(currencyBar(p));
+    // roll the currency numbers instead of jumping
+    const pills = top.querySelectorAll<HTMLElement>('.pill .display');
+    if (pills[0] && shown.gold !== p.gold) countUp(pills[0], shown.gold, p.gold);
+    if (pills[1] && shown.shards !== p.shards) countUp(pills[1], shown.shards, p.shards);
+    shown = { gold: p.gold, shards: p.shards };
+  });
 }
 
 function deckRow(p: Profile, withProgress = true): HTMLElement {
@@ -251,6 +271,18 @@ export function lobbyScreen(ctx: ScreenCtx): () => void {
     const scene = document.createElement('div');
     scene.className = 'arena-scene';
     scene.innerHTML = `<div class="logo"><span class="display xl gold">ShardGuard</span><span class="display lg">TD</span></div>`;
+    // painted landscape behind the logo and guardians (same painter as the battlefield)
+    const bgCanvas = document.createElement('canvas');
+    bgCanvas.className = 'scene-bg';
+    scene.prepend(bgCanvas);
+    requestAnimationFrame(() => {
+      const r = scene.getBoundingClientRect();
+      if (!r.width) return;
+      const painted = paintScenery(Math.round(r.width), Math.round(r.height), Math.min(devicePixelRatio || 1, 2));
+      bgCanvas.width = painted.width;
+      bgCanvas.height = painted.height;
+      bgCanvas.getContext('2d')!.drawImage(painted, 0, 0);
+    });
     const figs = document.createElement('div');
     figs.className = 'scene-figs';
     for (const g of GUARDIANS) {

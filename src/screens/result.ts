@@ -1,4 +1,5 @@
 /** Victory / defeat (SCREENS.md §4). */
+import { countUp } from '../ui/feel';
 import type { ScreenCtx } from '../app/router';
 import { profile, saveProfile } from '../app/profile';
 import { GUARDIAN_BY_ID } from '../game/units';
@@ -50,12 +51,16 @@ export function resultScreen(ctx: ScreenCtx): () => void {
   rewards.className = 'reward-panel';
   const goldPill = document.createElement('div');
   goldPill.className = 'reward';
-  goldPill.append(icon('gold'), displayText(`+${gold}`, 'md', true));
+  const goldNum = displayText('+0', 'md', true);
+  goldPill.append(icon('gold'), goldNum);
   rewards.append(goldPill);
+  setTimeout(() => countUp(goldNum, 0, gold, 900, (n) => `+${Math.round(n)}`), 1000);
   if (!solo) {
     const tr = document.createElement('div');
     tr.className = 'reward';
-    tr.append(trophyIcon(), displayText(`${trophies > 0 ? '+' : ''}${trophies}`, 'md', trophies > 0));
+    const trNum = displayText('0', 'md', trophies > 0);
+    tr.append(trophyIcon(), trNum);
+    setTimeout(() => countUp(trNum, 0, trophies, 900, (n) => `${trophies > 0 ? '+' : ''}${Math.round(n)}`), 1200);
     rewards.append(tr);
   }
 

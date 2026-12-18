@@ -1,6 +1,8 @@
 import './styles/base.css';
 import './styles/components.css';
 import './styles/screens.css';
+import './styles/alive.css';
+import { installFeel } from './ui/feel';
 import { applyTokens } from './tokens';
 import { installViewport } from './layout';
 import { register, mount, go, type ScreenName } from './app/router';
@@ -12,6 +14,7 @@ import { introScreen, tutorialScreen } from './screens/intro';
 
 applyTokens();
 installViewport();
+installFeel();
 
 register('intro', introScreen);
 register('tutorial', tutorialScreen);
