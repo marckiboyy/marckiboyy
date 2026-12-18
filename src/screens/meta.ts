@@ -6,24 +6,21 @@
 import type { ScreenCtx, ScreenName } from '../app/router';
 import { countUp, motes } from '../ui/feel';
 import { paintScenery } from '../battle/terrain';
-import { CARD_MAX_LEVEL, cardUpgradeCost, league, LEAGUES, profile, saveProfile, onProfile, type Profile } from '../app/profile';
+import { CARD_MAX_LEVEL, cardUpgradeCost, league, LEAGUES, profile, saveProfile, onProfile, setActiveDeck, syncDeckSlot, type Profile } from '../app/profile';
 import { GUARDIANS, GUARDIAN_BY_ID, type GuardianDef } from '../game/units';
 import { HERO } from '../game/state';
 import { button, currencyPill, deckCard, displayText, panel, popup, ribbon } from '../ui/components';
 import { icon } from '../ui/icons';
 import { HERO_PORTRAIT, cardArt } from './battle';
 import { trophyIcon } from './result';
-import { sfx } from '../app/audio';
+import { haptic, sfx } from '../app/audio';
+import { ABILITY_TEXT, HERO_LORE, LORE, richText } from '../game/lore';
+import { LOCKED_TALENT_LEVELS, TALENTS, talentMods, type TalentOption } from '../game/talents';
 
 export const HERO_NAME = 'Crystal Archer Queen';
+const SWORDS = `<svg viewBox="0 0 24 24"><path d="M4 3l9 9-2 2-9-9V3z" fill="#E8E4DA" stroke="#2A1440" stroke-width="1.5" stroke-linejoin="round"/><path d="M20 3l-9 9 2 2 9-9V3z" fill="#E8E4DA" stroke="#2A1440" stroke-width="1.5" stroke-linejoin="round"/><path d="M6 15l3 3M18 15l-3 3" stroke="#2A1440" stroke-width="3" stroke-linecap="round"/><path d="M4.5 19.5l2-2M19.5 19.5l-2-2" stroke="#8A5A33" stroke-width="3" stroke-linecap="round"/></svg>`;
+const SHIELD = `<svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 8.6-8 11-4.5-2.4-8-6-8-11V5z" fill="#F7BA4C" stroke="#2A1440" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 5l5 2v4c0 3.4-2.2 6-5 7.7z" fill="#35B6FF" stroke="#2A1440" stroke-width="1.2"/><path d="M7 7.5v3" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
-const ABILITY_TEXT: Record<string, { title: string; text: string }> = {
-  archer: { title: 'Critical Arrows', text: 'Arrows have a 20% chance to crit for 2.5× damage.' },
-  'ember-mage': { title: 'Fireball', text: 'Fireballs splash 50% damage to nearby monsters.' },
-  'frost-sprite': { title: 'Ice Shard', text: 'Ice shards slow the target to 60% speed for 1.5s.' },
-  'stone-golem': { title: 'Heavy Stone', text: 'Thrown stones deal +50% damage to tanks and bosses.' },
-  'storm-pixie': { title: 'Chain Lightning', text: 'Lightning jumps to 2 more monsters at 60% damage each.' },
-};
 
 // ---------- shared chrome ----------
 function currencyBar(p: Profile): HTMLElement {
@@ -177,17 +174,41 @@ function chrome(ctx: ScreenCtx, active: ScreenName, content: HTMLElement): () =>
   });
 }
 
-function deckRow(p: Profile, withProgress = true): HTMLElement {
+function deckRow(p: Profile, withProgress = true, onTap?: (id: string, card: HTMLElement) => void): HTMLElement {
   const row = document.createElement('div');
   row.className = 'deck-row';
   for (const d of p.deck) {
     const lvl = p.cardLevels[d] ?? 1;
     const c = deckCard({ name: GUARDIAN_BY_ID[d].name, art: cardArt(d), level: lvl >= CARD_MAX_LEVEL ? 'MAX' : lvl, rarity: GUARDIAN_BY_ID[d].rarity, state: 'normal' });
+    c.dataset.id = d;
     c.querySelector('.upgrade')!.replaceChildren(progressBar(p, d, withProgress));
-    c.addEventListener('click', () => cardDetail(d));
+    const pending = talentPending(p, d);
+    if (pending) c.append(Object.assign(document.createElement('span'), { className: 'talent-badge', textContent: String(pending), title: 'Talent ready' }));
+    c.addEventListener('click', () => (onTap ? onTap(d, c) : cardDetail(d, undefined, pending ? 'talents' : 'info')));
     row.append(c);
   }
   return row;
+}
+
+function deckSlots(onPick: () => void, cls = 'deck-slots'): HTMLElement {
+  const p = profile();
+  const slots = document.createElement('div');
+  slots.className = cls;
+  for (let i = 0; i < 5; i++) {
+    const s = document.createElement('button');
+    s.type = 'button';
+    s.className = `slot${i === p.activeDeck ? ' active' : ''}`;
+    s.setAttribute('aria-label', `Deck ${i + 1}`);
+    s.innerHTML = `<span class="display sm">${i + 1}</span>`;
+    s.addEventListener('click', () => {
+      if (i === profile().activeDeck) return;
+      setActiveDeck(i);
+      sfx('tap');
+      onPick();
+    });
+    slots.append(s);
+  }
+  return slots;
 }
 
 function progressBar(p: Profile, id: string, show: boolean): HTMLElement {
@@ -223,15 +244,23 @@ export function lobbyScreen(ctx: ScreenCtx): () => void {
   leagueBadge.querySelector('.lg-tr')!.append(trophyIcon(), document.createTextNode(` ${p.trophies}${lg.next ? ` / ${lg.next}` : ''}`));
   leagueBadge.addEventListener('click', () => leaguePopup(p.trophies));
 
-  const pvp = button('BATTLE', { variant: 'gold', size: 'lg' });
-  pvp.classList.add('play-btn');
-  pvp.addEventListener('click', () => { sfx('tap'); ctx.go(p.tutorialDone ? 'battle' : 'tutorial'); });
+  const modeBtn = (cls: string, title: string, sub: string, glyph: string, go: () => void) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `mode-btn ${cls}`;
+    b.innerHTML = `<span class="mb-ic">${glyph}</span><span class="display lg">${title}</span><span class="caption">${sub}</span>`;
+    b.addEventListener('click', () => { sfx('tap'); go(); });
+    return b;
+  };
+  const modes = document.createElement('div');
+  modes.className = 'mode-row';
+  const pvp = modeBtn('pvp', 'PvP', 'Win trophies', SWORDS, () => ctx.go(p.tutorialDone ? 'matchmaking' : 'tutorial'));
+  const coop = modeBtn('coop', 'Co-Op', p.coopBest ? `Best: wave ${p.coopBest}` : 'Team up vs waves', SHIELD, () => ctx.go(p.tutorialDone ? 'matchmaking' : 'tutorial', { coop: true }));
+  modes.append(pvp, coop);
   const pvpSub = document.createElement('span');
   pvpSub.className = 'caption play-sub';
-  pvpSub.textContent = 'vs AI rival · online PvP coming soon';
-  const coop = button('Co-Op', { variant: 'blue', state: 'disabled' });
-  coop.classList.add('coop-btn');
-  coop.addEventListener('click', () => lockedPopup('Co-Op', 'coming in a later version'));
+  pvpSub.textContent = 'AI rival and ally for now · online play coming soon';
+  const refresh = () => ctx.go('lobby', { variant });
 
   const heroCard = document.createElement('button');
   heroCard.type = 'button';
@@ -250,10 +279,10 @@ export function lobbyScreen(ctx: ScreenCtx): () => void {
     edit.classList.add('edit-deck');
     edit.addEventListener('click', () => (p.tutorialDone ? ctx.go('collection') : lockedPopup('Deck', 'Finish the tutorial')));
     info.append(edit);
-    hp.append(heroCard, info, deckRow(p));
+    hp.append(heroCard, info, deckRow(p), deckSlots(refresh, 'deck-slots lobby-slots'));
     const actions = document.createElement('div');
     actions.className = 'lobby-actions';
-    actions.append(pvp, pvpSub, coop);
+    actions.append(modes, pvpSub);
     // record + next league: fills the space between deck and the thumb-zone BATTLE button
     const rec = document.createElement('div');
     rec.className = 'record-row';
@@ -295,7 +324,7 @@ export function lobbyScreen(ctx: ScreenCtx): () => void {
     const strip = document.createElement('div');
     strip.className = 'deck-strip';
     strip.append(heroCard, deckRow(p, false));
-    c.append(scene, pvp, pvpSub, strip);
+    c.append(scene, modes, pvpSub, strip, deckSlots(refresh, 'deck-slots lobby-slots'));
   }
   const off = chrome(ctx, 'lobby', c);
   return off;
@@ -320,21 +349,14 @@ export function collectionScreen(ctx: ScreenCtx): () => void {
   c.className = 'collection';
   let tab: 'units' | 'hero' = (ctx.params.tab as 'units' | 'hero') ?? 'units';
   let filter: string = 'all';
+  let swapping = false;
+  let picked: string | null = null;
 
   const render = () => {
     c.innerHTML = '';
     const deckPanel = panel('DECK', []);
     deckPanel.classList.add('deck-panel');
-    const slots = document.createElement('div');
-    slots.className = 'deck-slots';
-    for (let i = 1; i <= 5; i++) {
-      const s = document.createElement('button');
-      s.type = 'button';
-      s.className = `slot${i === 1 ? ' active' : ''}`;
-      s.innerHTML = `<span class="display sm">${i}</span>`;
-      if (i > 1) s.addEventListener('click', () => lockedPopup(`Deck slot ${i}`, 'collect more guardians'));
-      slots.append(s);
-    }
+    const slots = deckSlots(() => { render(); c.querySelector('.deck-slots .active')?.classList.add('just-picked'); });
     const dr = document.createElement('div');
     dr.className = 'deck-with-hero';
     const hc = document.createElement('button');
@@ -342,8 +364,28 @@ export function collectionScreen(ctx: ScreenCtx): () => void {
     hc.className = 'hero-card small';
     hc.innerHTML = `<div class="hero-art" style="background-image:url(${HERO_PORTRAIT})"></div><span class="hero-lv display sm">Lv.${p.heroLevel}</span>`;
     hc.addEventListener('click', () => heroPopup());
-    dr.append(hc, deckRow(profile()));
-    deckPanel.append(slots, dr);
+    const row = deckRow(profile(), true, swapping ? (id, card) => {
+      if (!picked) { picked = id; card.classList.add('pick'); return; }
+      if (picked !== id) {
+        saveProfile((pp) => {
+          const a = pp.deck.indexOf(picked!), b = pp.deck.indexOf(id);
+          [pp.deck[a], pp.deck[b]] = [pp.deck[b], pp.deck[a]];
+          syncDeckSlot(pp);
+        });
+        sfx('merge');
+      }
+      picked = null;
+      render();
+    } : undefined);
+    row.classList.toggle('swapping', swapping);
+    dr.append(hc, row);
+    const tools = document.createElement('div');
+    tools.className = 'deck-tools';
+    const hint = Object.assign(document.createElement('span'), { className: 'caption', textContent: swapping ? 'Tap two guardians to swap them' : `Deck ${profile().activeDeck + 1} · order = card bar order in battle` });
+    const sw = button(swapping ? 'Done' : 'Reorder', { variant: swapping ? 'green' : 'purple', size: 'sm' });
+    sw.addEventListener('click', () => { swapping = !swapping; picked = null; render(); });
+    tools.append(hint, sw);
+    deckPanel.append(slots, dr, tools);
 
     const tabs = document.createElement('div');
     tabs.className = 'tabs';
@@ -405,22 +447,127 @@ export function collectionScreen(ctx: ScreenCtx): () => void {
   return chrome(ctx, 'collection', c);
 }
 
-// ---------- Card detail popup ----------
-export function cardDetail(id: string, onChange?: () => void): void {
+// ---------- Card + hero detail popup (tabs: Info / Stats / Talents / Lore) ----------
+type DetailTab = 'info' | 'stats' | 'talents' | 'lore';
+const TAB_ICONS: Record<DetailTab, string> = {
+  info: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#35B6FF" stroke="#2A1440" stroke-width="1.8"/><circle cx="12" cy="7.4" r="1.6" fill="#fff"/><rect x="10.6" y="10.2" width="2.8" height="7.6" rx="1.2" fill="#fff"/></svg>`,
+  stats: `<svg viewBox="0 0 24 24"><rect x="3.5" y="12" width="4.2" height="8.5" rx="1" fill="#3ECF4E" stroke="#2A1440" stroke-width="1.6"/><rect x="9.9" y="7" width="4.2" height="13.5" rx="1" fill="#F7BA4C" stroke="#2A1440" stroke-width="1.6"/><rect x="16.3" y="3.5" width="4.2" height="17" rx="1" fill="#FF4F5E" stroke="#2A1440" stroke-width="1.6"/></svg>`,
+  talents: `<svg viewBox="0 0 24 24"><path d="M12 2.2l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 16.8 6.1 20l1.3-6.5L2.5 9l6.6-.8z" fill="#F7BA4C" stroke="#2A1440" stroke-width="1.7" stroke-linejoin="round"/><path d="M9.5 8.8l1.4-2.6" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".8"/></svg>`,
+  lore: `<svg viewBox="0 0 24 24"><path d="M3 5.5c3-1.5 6-1.5 9 .5 3-2 6-2 9-.5V20c-3-1.5-6-1.5-9 .5-3-2-6-2-9-.5z" fill="#F2EEE4" stroke="#2A1440" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 6v14.5" stroke="#2A1440" stroke-width="1.5"/><path d="M5.5 9h4M5.5 12h4M14.5 9h4M14.5 12h4" stroke="#9B4DFF" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+};
+const TAB_LABEL: Record<DetailTab, string> = { info: 'Info', stats: 'Stats', talents: 'Talents', lore: 'Lore' };
+
+function detailNav(tabs: DetailTab[], active: DetailTab, pick: (t: DetailTab) => void, badge?: Partial<Record<DetailTab, boolean>>): HTMLElement {
+  const nav = document.createElement('nav');
+  nav.className = 'detail-nav';
+  for (const t of tabs) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `dn-tab${t === active ? ' active' : ''}`;
+    b.dataset.tab = t;
+    b.innerHTML = `<span class="dn-ic">${TAB_ICONS[t]}</span><span class="caption">${TAB_LABEL[t]}</span>${badge?.[t] ? '<i class="dn-badge"></i>' : ''}`;
+    b.addEventListener('click', () => pick(t));
+    nav.append(b);
+  }
+  return nav;
+}
+
+function closeBtn(back: HTMLElement): HTMLButtonElement {
+  const x = document.createElement('button');
+  x.type = 'button';
+  x.className = 'btn btn-round btn--red close';
+  x.setAttribute('aria-label', 'Close');
+  x.append(icon('close'));
+  x.addEventListener('click', () => back.remove());
+  return x;
+}
+
+function abilityBox(title: string, text: string, glyph = ''): HTMLElement {
+  const ab = document.createElement('div');
+  ab.className = 'ability';
+  ab.innerHTML = `<div class="ab-head">${glyph ? `<span class="ab-ic">${glyph}</span>` : ''}<span class="display sm gold">${title}</span></div><p>${richText(text)}</p>`;
+  return ab;
+}
+
+/** Pending talent picks: tiers reached by level but not chosen yet. */
+export function talentPending(p: Profile, id: string): number {
+  const lvl = p.cardLevels[id] ?? 1;
+  return TALENTS[id].filter((t, i) => lvl >= t.level && p.talents[id]?.[i] === undefined).length;
+}
+
+function talentTree(id: string, onPick: () => void): HTMLElement {
+  const p = profile();
+  const lvl = p.cardLevels[id] ?? 1;
+  const tree = document.createElement('div');
+  tree.className = 'talent-tree';
+  const tiers: { level: number; options: TalentOption[] | null }[] = [
+    ...TALENTS[id].map((t) => ({ level: t.level, options: t.options as TalentOption[] })),
+    ...LOCKED_TALENT_LEVELS.map((l) => ({ level: l, options: null })),
+  ];
+  tiers.forEach((tier, i) => {
+    const row = document.createElement('div');
+    const reached = lvl >= tier.level && !!tier.options;
+    row.className = `tt-row${reached ? ' reached' : ' locked'}`;
+    row.style.setProperty('--i', String(i));
+    const node = document.createElement('div');
+    node.className = 'tt-node';
+    node.innerHTML = `<span class="display sm">${tier.level}</span>`;
+    row.append(node);
+    if (!tier.options) {
+      const soon = document.createElement('div');
+      soon.className = 'tt-soon';
+      soon.append(icon('lock'), Object.assign(document.createElement('span'), { className: 'caption', textContent: `Unlocks in a later update (Lv.${tier.level})` }));
+      row.append(soon);
+    } else {
+      const chosen = p.talents[id]?.[i];
+      tier.options.forEach((o, k) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `tt-opt${chosen === k ? ' chosen' : ''}${chosen !== undefined && chosen !== k ? ' dim' : ''}`;
+        b.innerHTML = `<span class="display sm">${o.name}</span><span class="caption">${richText(o.text)}</span>${reached ? '' : '<span class="tt-lock"></span>'}`;
+        if (!reached) b.querySelector('.tt-lock')!.append(icon('lock'));
+        b.addEventListener('click', () => {
+          if (!reached) {
+            b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+            return;
+          }
+          saveProfile((pp) => {
+            const arr = (pp.talents[id] ??= []);
+            arr[i] = k as 0 | 1;
+          });
+          sfx('upgrade');
+          haptic(15);
+          onPick();
+        });
+        row.append(b);
+      });
+    }
+    tree.append(row);
+  });
+  const foot = document.createElement('p');
+  foot.className = 'caption tt-foot';
+  foot.textContent = 'Pick one talent per tier. You can switch any time between matches.';
+  tree.append(foot);
+  return tree;
+}
+
+export function cardDetail(id: string, onChange?: () => void, startTab: DetailTab = 'info'): void {
   const ids = GUARDIANS.map((g) => g.id);
   let idx = ids.indexOf(id);
+  let tab: DetailTab = startTab;
   const back = document.createElement('div');
   back.className = 'backdrop';
-  const render = () => {
+  const render = (animate = true) => {
     const g = GUARDIANS[idx];
     const p = profile();
     back.innerHTML = '';
     const lvl = p.cardLevels[g.id] ?? 1;
     const cost = cardUpgradeCost(lvl);
     const box = document.createElement('div');
-    box.className = 'detail popup';
+    box.className = `detail popup tabbed${animate ? '' : ' no-anim'}`;
     box.innerHTML = `
       <div class="splash" style="background-image:url(assets/cards/${g.id}-card.webp)">
+        <div class="splash-rays"></div>
         <div class="splash-title"></div>
         <div class="splash-fig" style="background-image:url(assets/guardians/${g.id}-figure@3x.webp)"></div>
       </div>`;
@@ -429,24 +576,46 @@ export function cardDetail(id: string, onChange?: () => void): void {
     const lvRow = document.createElement('div');
     lvRow.className = 'lv-row';
     lvRow.append(displayText(`Lv.${lvl}`, 'md'), progressBar(p, g.id, true));
-    const tiles = document.createElement('div');
-    tiles.className = 'stat-tiles';
-    const dmg = g.damage * (1 + 0.1 * (lvl - 1));
-    tiles.append(statTile('Damage', dmg.toFixed(0), cost ? `+${(g.damage * 0.1).toFixed(0)}` : ''), statTile('Attack speed', `${g.attackIntervalS}s`, '÷ rank'), statTile('Projectile', cap(g.projectile.replace('Shard', ' shard')), ''));
-    const ab = document.createElement('div');
-    ab.className = 'ability';
-    ab.innerHTML = `<span class="display sm gold">${ABILITY_TEXT[g.id].title}</span><p>${ABILITY_TEXT[g.id].text}</p>`;
-    const talents = document.createElement('div');
-    talents.className = 'talents';
-    for (const t of [9, 11, 13]) {
-      const tl = document.createElement('div');
-      tl.className = 'talent locked';
-      tl.append(icon('lock'), Object.assign(document.createElement('span'), { className: 'caption', textContent: `Talent Lv.${t}` }));
-      talents.append(tl);
+
+    const pane = document.createElement('div');
+    pane.className = `detail-pane pane-${tab}`;
+    const mods = talentMods(g.id, p.talents[g.id], lvl);
+    const dmg = g.damage * (1 + 0.1 * (lvl - 1)) * mods.damage;
+    if (tab === 'info') {
+      const tiles = document.createElement('div');
+      tiles.className = 'stat-tiles';
+      tiles.append(statTile('Damage', dmg.toFixed(0), cost ? `+${(g.damage * 0.1).toFixed(0)} next` : ''), statTile('Attack speed', `${(g.attackIntervalS / mods.speed).toFixed(2)}s`, '÷ rank'), statTile('Target', 'First', 'in line'));
+      pane.append(tiles, abilityBox(ABILITY_TEXT[g.id].title, ABILITY_TEXT[g.id].text, TAB_ICONS.talents));
+    } else if (tab === 'stats') {
+      const list = document.createElement('div');
+      list.className = 'stat-list';
+      const row = (k: string, v: string, extra = '') => `<div class="sl-row"><span class="caption">${k}</span><span class="display sm">${v}</span>${extra ? `<span class="caption delta">${extra}</span>` : '<span></span>'}</div>`;
+      const ab = g.ability;
+      const abLine = ab.kind === 'crit' ? ['Crit chance', `${Math.round(ab.chance * mods.ability * 100)}%`, `${ab.multiplier}× dmg`]
+        : ab.kind === 'splash' ? ['Splash share', `${Math.round(Math.min(1, ab.fraction * mods.ability) * 100)}%`, '']
+        : ab.kind === 'slow' ? ['Slow', `${(ab.durationS * mods.ability).toFixed(1)}s`, `to ${ab.factor * 100}% speed`]
+        : ab.kind === 'heavy' ? ['Bonus vs tanks', `+${Math.round(ab.bonusVsTank * mods.ability * 100)}%`, '']
+        : ['Chain jumps', String(ab.jumps + (mods.ability >= 1.5 ? 1 : 0)), `${Math.round(Math.min(0.95, ab.falloff * (mods.ability >= 1.5 ? 1 : mods.ability)) * 100)}% each`];
+      list.innerHTML =
+        row('Damage per hit', dmg.toFixed(0), mods.damage > 1 ? `talents +${Math.round((mods.damage - 1) * 100)}%` : '') +
+        row('Attack interval', `${(g.attackIntervalS / mods.speed).toFixed(2)}s`, mods.speed > 1 ? `talents +${Math.round((mods.speed - 1) * 100)}%` : '') +
+        row('Damage / second', (dmg / (g.attackIntervalS / mods.speed)).toFixed(1), 'at rank 1') +
+        row(abLine[0], abLine[1], abLine[2]) +
+        row('Projectile', cap(g.projectile.replace('Shard', ' shard')), '') +
+        row('In-match upgrade', '+10% per level', 'up to Lv.5') +
+        row('Rank bonus', 'attack speed × rank', 'max rank 7');
+      pane.append(list);
+    } else if (tab === 'talents') {
+      pane.append(talentTree(g.id, () => { render(false); onChange?.(); }));
+    } else {
+      const lore = document.createElement('div');
+      lore.className = 'lore';
+      lore.innerHTML = `<p>${LORE[g.id]}</p>`;
+      pane.append(lore);
     }
+
     const actions = document.createElement('div');
     actions.className = 'btn-row';
-    const sel = button(p.deck.includes(g.id) ? 'Selected' : 'Select', { variant: 'purple', state: p.deck.includes(g.id) ? 'disabled' : 'normal' });
     const can = !!cost && (p.cardCopies[g.id] ?? 0) >= cost.copies && p.gold >= cost.gold;
     const up = document.createElement('button');
     up.type = 'button';
@@ -465,24 +634,20 @@ export function cardDetail(id: string, onChange?: () => void): void {
         pp.cardLevels[g.id] = lvl + 1;
       });
       sfx('upgrade');
-      render();
+      render(false);
+      box.classList.add('leveled');
       onChange?.();
     });
-    actions.append(sel, up);
-    const x = document.createElement('button');
-    x.type = 'button';
-    x.className = 'btn btn-round btn--red close';
-    x.setAttribute('aria-label', 'Close');
-    x.append(icon('close'));
-    x.addEventListener('click', () => back.remove());
-    const prev = arrowBtn('‹', () => { idx = (idx + ids.length - 1) % ids.length; render(); });
-    const next = arrowBtn('›', () => { idx = (idx + 1) % ids.length; render(); });
+    actions.append(up);
+    const prev = arrowBtn('‹', () => { idx = (idx + ids.length - 1) % ids.length; render(false); });
+    const next = arrowBtn('›', () => { idx = (idx + 1) % ids.length; render(false); });
     prev.classList.add('prev');
     next.classList.add('next');
     const body = document.createElement('div');
     body.className = 'detail-body';
-    body.append(lvRow, tiles, ab, talents, actions);
-    box.append(body, x, prev, next);
+    body.append(lvRow, pane, actions);
+    const nav = detailNav(['info', 'stats', 'talents', 'lore'], tab, (t) => { tab = t; render(false); }, { talents: talentPending(p, g.id) > 0 });
+    box.append(body, nav, closeBtn(back), prev, next);
     back.append(box);
   };
   render();
@@ -508,37 +673,22 @@ function statTile(label: string, value: string, delta: string): HTMLElement {
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// ---------- Hero popup ----------
 export function heroPopup(): void {
   const p = profile();
   const back = document.createElement('div');
   back.className = 'backdrop';
-  const box = document.createElement('div');
-  box.className = 'detail popup hero-detail';
-  box.innerHTML = `<div class="splash hero-splash" style="background-image:url(${HERO_PORTRAIT})"><div class="splash-title"></div></div>`;
-  box.querySelector('.splash-title')!.append(ribbon(HERO_NAME), Object.assign(document.createElement('span'), { className: 'rarity-label display sm r-epic', textContent: 'Hero' }));
-  let tab: 'info' | 'stats' = 'info';
-  const body = document.createElement('div');
-  body.className = 'detail-body';
-  const draw = () => {
-    body.innerHTML = '';
-    const tabs = document.createElement('div');
-    tabs.className = 'tabs';
-    for (const [id, l] of [['info', 'Info'], ['stats', 'Stats']] as const) {
-      const t = document.createElement('button');
-      t.type = 'button';
-      t.className = `tab${tab === id ? ' active' : ''}`;
-      t.innerHTML = `<span class="display sm">${l}</span>`;
-      t.addEventListener('click', () => { tab = id; draw(); });
-      tabs.append(t);
-    }
-    body.append(tabs);
+  let tab: DetailTab = 'info';
+  const render = (animate = true) => {
+    back.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = `detail popup tabbed hero-detail${animate ? '' : ' no-anim'}`;
+    box.innerHTML = `<div class="splash hero-splash" style="background-image:url(${HERO_PORTRAIT})"><div class="splash-rays"></div><div class="splash-title"></div></div>`;
+    box.querySelector('.splash-title')!.append(ribbon(HERO_NAME), Object.assign(document.createElement('span'), { className: 'rarity-label display sm r-epic', textContent: `Hero · Lv.${p.heroLevel}` }));
+    const pane = document.createElement('div');
+    pane.className = `detail-pane pane-${tab}`;
     if (tab === 'info') {
-      const ab = document.createElement('div');
-      ab.className = 'ability';
-      ab.innerHTML = `<span class="display sm gold">Arrow Rain</span><p>When fully charged, tap the hero to rain arrows on every monster in your arena (3 volleys). Charge builds over time and with each kill.</p>`;
-      body.append(ab);
-    } else {
+      pane.append(abilityBox('Arrow Rain', `When fully charged, tap the hero to rain arrows on every monster in your arena ({${HERO.arrowRainHits}} volleys). Charge builds over time and {+${HERO.chargePerKill * 100}%} with each kill.`, TAB_ICONS.talents));
+    } else if (tab === 'stats') {
       const tiles = document.createElement('div');
       tiles.className = 'stat-tiles';
       tiles.append(
@@ -546,18 +696,20 @@ export function heroPopup(): void {
         statTile('Damage', `${HERO.arrowRainDamagePerWave}`, '× wave'),
         statTile('Charge', `~${Math.round(1 / HERO.chargePerSecond)}s`, `+${HERO.chargePerKill * 100}%/kill`),
       );
-      body.append(tiles, displayText(`Hero Lv.${p.heroLevel}`, 'sm'));
+      pane.append(tiles);
+    } else {
+      const lore = document.createElement('div');
+      lore.className = 'lore';
+      lore.innerHTML = `<p>${HERO_LORE}</p>`;
+      pane.append(lore);
     }
+    const body = document.createElement('div');
+    body.className = 'detail-body';
+    body.append(pane);
+    box.append(body, detailNav(['info', 'stats', 'lore'], tab, (t) => { tab = t; render(false); }), closeBtn(back));
+    back.append(box);
   };
-  draw();
-  const x = document.createElement('button');
-  x.type = 'button';
-  x.className = 'btn btn-round btn--red close';
-  x.setAttribute('aria-label', 'Close');
-  x.append(icon('close'));
-  x.addEventListener('click', () => back.remove());
-  box.append(body, x);
-  back.append(box);
+  render();
   back.addEventListener('click', (e) => e.target === back && back.remove());
   document.body.append(back);
 }

@@ -14,6 +14,75 @@ import type { ArenaGeom, Rect } from './geometry';
 
 type Ctx = CanvasRenderingContext2D;
 
+// ---------------------------------------------------------------- biomes (one per league)
+export type BiomeId = 'meadow' | 'crystal' | 'ember' | 'frost' | 'storm';
+export const BIOME_BY_LEAGUE: BiomeId[] = ['meadow', 'crystal', 'ember', 'frost', 'storm'];
+type RGB = number[];
+interface Biome {
+  grass: [string, string, string];
+  blobDark: string; blobLight: string;
+  bladeLight: [RGB, RGB]; bladeDark: [RGB, RGB];
+  tuftLight: RGB; tuftDark: RGB;
+  flowers: string[];
+  water: [string, string, string];
+  key: string; vig: string;
+  canopy: [string, string][]; fleck: [string, string];
+  detail: 'none' | 'crystals' | 'leaves' | 'snow' | 'puddles';
+  gem: [string, string]; // pillar crystal light/dark
+  glow: string; // r,g,b for pillar glows
+  moss: string;
+  path: [string, string, string]; // edge, main, light streak
+}
+const BIOMES: Record<BiomeId, Biome> = {
+  meadow: {
+    grass: ['#79c94f', '#6dbd47', '#5fae3f'], blobDark: 'rgba(40,110,40,A)', blobLight: 'rgba(170,225,110,A)',
+    bladeLight: [[150, 215, 95], [200, 240, 130]], bladeDark: [[45, 110, 40], [70, 140, 50]], tuftLight: [170, 230, 110], tuftDark: [50, 120, 45],
+    flowers: ['#fff6e0', '#ffe27a', '#ffb3c7', '#cfe8ff'], water: ['#5fd3c4', '#2bb0b8', '#16808f'],
+    key: 'rgba(255,240,200,0.55)', vig: 'rgba(10,20,40,0.32)',
+    canopy: [['#2f6e2c', '#1f4d22'], ['#4a9a3a', '#2f6e2c'], ['#7cc456', '#4a9a3a']], fleck: ['rgba(190,240,140,0.6)', 'rgba(20,60,25,0.35)'],
+    detail: 'none', gem: ['#bff3ff', '#35B6FF'], glow: '120,220,255', moss: 'rgba(90,150,60,A)', path: ['#7f5a33', '#c2925a', 'rgba(235,200,140,0.55)'],
+  },
+  crystal: {
+    grass: ['#6fcf8f', '#5cbf86', '#4aa98a'], blobDark: 'rgba(30,100,90,A)', blobLight: 'rgba(170,240,200,A)',
+    bladeLight: [[140, 225, 170], [190, 250, 210]], bladeDark: [[40, 110, 90], [60, 135, 110]], tuftLight: [160, 240, 190], tuftDark: [40, 115, 95],
+    flowers: ['#e8d4ff', '#c9a7ff', '#a6f0ff', '#ffffff'], water: ['#8ff0f0', '#3cc8e0', '#1e7fb3'],
+    key: 'rgba(230,220,255,0.55)', vig: 'rgba(40,10,70,0.34)',
+    canopy: [['#1f6b66', '#134a4a'], ['#33978c', '#1f6b66'], ['#6fd4b8', '#33978c']], fleck: ['rgba(210,180,255,0.7)', 'rgba(15,50,60,0.35)'],
+    detail: 'crystals', gem: ['#f2dcff', '#9B4DFF'], glow: '190,130,255', moss: 'rgba(80,170,150,A)', path: ['#6d5a8a', '#b9a3d6', 'rgba(235,220,255,0.6)'],
+  },
+  ember: {
+    grass: ['#b8c24e', '#a3ad40', '#8f9a35'], blobDark: 'rgba(110,90,30,A)', blobLight: 'rgba(240,210,110,A)',
+    bladeLight: [[215, 200, 95], [240, 225, 130]], bladeDark: [[120, 110, 40], [150, 130, 50]], tuftLight: [230, 210, 110], tuftDark: [120, 105, 40],
+    flowers: ['#ffd27a', '#ff9a4a', '#ff6b4a', '#fff0c8'], water: ['#7fd6c4', '#3aa6a8', '#1e7080'],
+    key: 'rgba(255,200,140,0.6)', vig: 'rgba(60,20,10,0.32)',
+    canopy: [['#a8461c', '#6e2a10'], ['#de7a26', '#a8461c'], ['#ffb547', '#de7a26']], fleck: ['rgba(255,220,120,0.7)', 'rgba(90,30,10,0.35)'],
+    detail: 'leaves', gem: ['#ffe2a8', '#ff7a2a'], glow: '255,170,80', moss: 'rgba(170,140,50,A)', path: ['#7a3a1e', '#c4703c', 'rgba(255,190,120,0.55)'],
+  },
+  frost: {
+    grass: ['#e9f3fb', '#d8e8f5', '#c4d9ec'], blobDark: 'rgba(120,150,190,A)', blobLight: 'rgba(255,255,255,A)',
+    bladeLight: [[150, 200, 140], [190, 225, 170]], bladeDark: [[80, 130, 100], [100, 150, 120]], tuftLight: [160, 205, 150], tuftDark: [70, 120, 95],
+    flowers: ['#ffffff', '#cfe8ff', '#a6d8ff'], water: ['#c9f2ff', '#7fd0f0', '#3a90c8'],
+    key: 'rgba(235,245,255,0.5)', vig: 'rgba(20,40,80,0.3)',
+    canopy: [['#1f5a48', '#123a30'], ['#2f7a60', '#1f5a48'], ['#f4fbff', '#bcd8ea']], fleck: ['rgba(255,255,255,0.85)', 'rgba(20,50,60,0.3)'],
+    detail: 'snow', gem: ['#ffffff', '#7fd0ff'], glow: '200,235,255', moss: 'rgba(250,252,255,A)', path: ['#7c93ad', '#dfeaf5', 'rgba(255,255,255,0.8)'],
+  },
+  storm: {
+    grass: ['#5aa457', '#4b9150', '#3d7d49'], blobDark: 'rgba(20,60,40,A)', blobLight: 'rgba(130,200,120,A)',
+    bladeLight: [[120, 190, 110], [160, 215, 140]], bladeDark: [[30, 80, 45], [50, 100, 60]], tuftLight: [140, 205, 120], tuftDark: [30, 85, 50],
+    flowers: ['#fff9b0', '#d6f0ff', '#b8b0ff'], water: ['#6cc0c8', '#2f8a9c', '#1a5670'],
+    key: 'rgba(210,220,255,0.4)', vig: 'rgba(10,15,40,0.45)',
+    canopy: [['#1f4a34', '#123224'], ['#2f6a48', '#1f4a34'], ['#56a06a', '#2f6a48']], fleck: ['rgba(200,240,170,0.5)', 'rgba(10,30,20,0.4)'],
+    detail: 'puddles', gem: ['#fffbd0', '#f0d030'], glow: '255,240,140', moss: 'rgba(60,120,70,A)', path: ['#4a3a2a', '#8a7050', 'rgba(190,170,140,0.45)'],
+  },
+};
+let B: Biome = BIOMES.meadow;
+export let currentBiome: BiomeId = 'meadow';
+export function setBiome(id: BiomeId): void {
+  B = BIOMES[id] ?? BIOMES.meadow;
+  currentBiome = BIOMES[id] ? id : 'meadow';
+}
+export const biomeGlow = () => B.glow;
+
 const LIGHT = { x: -0.55, y: -0.85 }; // direction light comes FROM
 const SHADOW = { x: 0.35, y: 0.55 }; // shadow offset direction (unit-ish)
 
@@ -104,15 +173,15 @@ function paintGrass(ctx: Ctx, rng: Rng, X: number, Y: number, W: number, H: numb
   ctx.clip();
   ctx.translate(X, Y);
   const g0 = ctx.createLinearGradient(0, 0, W * 0.3, H);
-  g0.addColorStop(0, '#79c94f');
-  g0.addColorStop(0.5, '#6dbd47');
-  g0.addColorStop(1, '#5fae3f');
+  g0.addColorStop(0, B.grass[0]);
+  g0.addColorStop(0.5, B.grass[1]);
+  g0.addColorStop(1, B.grass[2]);
   ctx.fillStyle = g0;
   ctx.fillRect(0, 0, W, H);
   for (let i = 0; i < 70; i++) {
     const r = (40 + rng.next() * 120) * s;
     const dark = rng.chance(0.5);
-    blob(ctx, rng.next() * W, rng.next() * H, r, dark ? 'rgba(40,110,40,A)' : 'rgba(170,225,110,A)', dark ? 0.22 : 0.18);
+    blob(ctx, rng.next() * W, rng.next() * H, r, dark ? B.blobDark : B.blobLight, dark ? 0.22 : 0.18);
   }
   // mown stripes give the field scale
   ctx.save();
@@ -128,7 +197,7 @@ function paintGrass(ctx: Ctx, rng: Rng, X: number, Y: number, W: number, H: numb
   for (let i = 0; i < bladeN; i++) {
     const x = rng.next() * W, y = rng.next() * H;
     const light = rng.chance(0.55);
-    const c2 = light ? mix([150, 215, 95], [200, 240, 130], rng.next()) : mix([45, 110, 40], [70, 140, 50], rng.next());
+    const c2 = light ? mix(B.bladeLight[0], B.bladeLight[1], rng.next()) : mix(B.bladeDark[0], B.bladeDark[1], rng.next());
     ctx.strokeStyle = rgba(c2[0], c2[1], c2[2], 0.35 + rng.next() * 0.4);
     ctx.lineWidth = (0.6 + rng.next() * 0.7) * s;
     const len = (2 + rng.next() * 4) * s;
@@ -139,12 +208,12 @@ function paintGrass(ctx: Ctx, rng: Rng, X: number, Y: number, W: number, H: numb
   }
   for (let i = 0; i < (W * H / (s * s)) / 2600; i++) {
     const x = rng.next() * W, y = rng.next() * H;
-    grassTuft(ctx, rng, x, y, (5 + rng.next() * 5) * s, [170, 230, 110], [50, 120, 45]);
+    grassTuft(ctx, rng, x, y, (5 + rng.next() * 5) * s, B.tuftLight, B.tuftDark);
   }
   // little flowers
   for (let i = 0; i < (W * H / (s * s)) / 3800; i++) {
     const x = rng.next() * W, y = rng.next() * H;
-    const col = rng.pick(['#fff6e0', '#ffe27a', '#ffb3c7', '#cfe8ff']);
+    const col = rng.pick(B.flowers);
     for (let k = 0; k < 3 + rng.int(4); k++) {
       ctx.fillStyle = col;
       ctx.beginPath();
@@ -153,7 +222,150 @@ function paintGrass(ctx: Ctx, rng: Rng, X: number, Y: number, W: number, H: numb
     }
   }
 
+  paintBiomeDetail(ctx, rng, W, H, s);
   ctx.restore();
+}
+
+/** Biome ground dressing: crystal clusters, fallen leaves, snow drifts or puddles. */
+function paintBiomeDetail(ctx: Ctx, rng: Rng, W: number, H: number, s: number): void {
+  const area = (W * H) / (s * s);
+  if (B.detail === 'crystals') {
+    for (let i = 0; i < area / 9000; i++) crystalCluster(ctx, rng, rng.next() * W, rng.next() * H, (5 + rng.next() * 6) * s);
+  } else if (B.detail === 'leaves') {
+    for (let i = 0; i < area / 90; i++) {
+      ctx.fillStyle = rng.pick(['rgba(230,120,40,0.8)', 'rgba(200,70,30,0.75)', 'rgba(250,190,70,0.8)', 'rgba(160,80,30,0.7)']);
+      ctx.beginPath();
+      ctx.ellipse(rng.next() * W, rng.next() * H, (1.6 + rng.next() * 1.6) * s, (0.9 + rng.next()) * s, rng.next() * 3.14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (B.detail === 'snow') {
+    for (let i = 0; i < area / 1600; i++) blob(ctx, rng.next() * W, rng.next() * H, (8 + rng.next() * 26) * s, 'rgba(255,255,255,A)', 0.55);
+    for (let i = 0; i < area / 40; i++) {
+      ctx.fillStyle = rng.chance(0.5) ? 'rgba(255,255,255,0.8)' : 'rgba(150,180,215,0.35)';
+      ctx.fillRect(rng.next() * W, rng.next() * H, 1.2 * s, 1.2 * s);
+    }
+  } else if (B.detail === 'puddles') {
+    for (let i = 0; i < area / 14000; i++) {
+      const x = rng.next() * W, y = rng.next() * H, rw = (10 + rng.next() * 16) * s, rh = rw * 0.45;
+      ctx.fillStyle = 'rgba(30,50,40,0.35)';
+      ctx.beginPath(); ctx.ellipse(x, y + 1.5 * s, rw, rh, 0, 0, Math.PI * 2); ctx.fill();
+      const g = ctx.createLinearGradient(x, y - rh, x, y + rh);
+      g.addColorStop(0, 'rgba(170,200,230,0.85)');
+      g.addColorStop(1, 'rgba(60,90,120,0.85)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.ellipse(x, y, rw * 0.92, rh * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 1 * s;
+      ctx.beginPath(); ctx.ellipse(x - rw * 0.2, y - rh * 0.3, rw * 0.35, rh * 0.2, 0, Math.PI, Math.PI * 1.8); ctx.stroke();
+    }
+  }
+}
+
+function crystalCluster(ctx: Ctx, rng: Rng, x: number, y: number, h: number): void {
+  ctx.fillStyle = 'rgba(30,10,50,0.3)';
+  ctx.beginPath(); ctx.ellipse(x + h * 0.3, y + h * 0.1, h * 0.7, h * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+  const n = 2 + rng.int(3);
+  for (let k = 0; k < n; k++) {
+    const cx = x + (k - n / 2) * h * 0.35, ch = h * (0.6 + rng.next() * 0.6), cw = h * 0.22, lean = (rng.next() - 0.5) * h * 0.3;
+    const g = ctx.createLinearGradient(cx - cw, 0, cx + cw, 0);
+    g.addColorStop(0, B.gem[0]);
+    g.addColorStop(1, B.gem[1]);
+    ctx.fillStyle = g;
+    ctx.strokeStyle = 'rgba(42,20,64,0.85)';
+    ctx.lineWidth = Math.max(1, h * 0.08);
+    ctx.beginPath();
+    ctx.moveTo(cx - cw, y); ctx.lineTo(cx - cw * 0.8 + lean, y - ch * 0.75); ctx.lineTo(cx + lean, y - ch); ctx.lineTo(cx + cw * 0.8 + lean, y - ch * 0.75); ctx.lineTo(cx + cw, y);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    ctx.beginPath(); ctx.moveTo(cx - cw * 0.45, y - ch * 0.2); ctx.lineTo(cx - cw * 0.35 + lean * 0.8, y - ch * 0.7); ctx.stroke();
+  }
+}
+
+/** Stone corner pillar with a biome crystal on top (static part; glow is live in Pixi). */
+function pillar(ctx: Ctx, x: number, y: number, r: number, s: number): void {
+  ctx.save();
+  ctx.shadowColor = 'rgba(10,20,10,0.45)';
+  ctx.shadowBlur = 6 * s; ctx.shadowOffsetX = 3 * s; ctx.shadowOffsetY = 5 * s;
+  ctx.fillStyle = '#6f6759';
+  ctx.beginPath(); ctx.ellipse(x, y + r * 0.35, r * 1.05, r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // shaft
+  const sg = ctx.createLinearGradient(x - r * 0.7, 0, x + r * 0.7, 0);
+  sg.addColorStop(0, '#e4ddcc'); sg.addColorStop(0.55, '#b5ab97'); sg.addColorStop(1, '#7d7464');
+  ctx.fillStyle = sg;
+  ctx.strokeStyle = 'rgba(42,20,64,0.9)';
+  ctx.lineWidth = 2 * s;
+  roundRect(ctx, x - r * 0.62, y - r * 1.1, r * 1.24, r * 1.45, r * 0.2);
+  ctx.fill(); ctx.stroke();
+  // bands
+  ctx.strokeStyle = 'rgba(80,70,55,0.45)';
+  ctx.lineWidth = 1.2 * s;
+  for (const f of [-0.75, -0.2]) { ctx.beginPath(); ctx.moveTo(x - r * 0.6, y + r * f); ctx.lineTo(x + r * 0.6, y + r * f); ctx.stroke(); }
+  // cap
+  const cg = ctx.createLinearGradient(0, y - r * 1.35, 0, y - r * 0.95);
+  cg.addColorStop(0, '#f1ece0'); cg.addColorStop(1, '#a89e8a');
+  ctx.fillStyle = cg;
+  ctx.strokeStyle = 'rgba(42,20,64,0.9)';
+  ctx.lineWidth = 2 * s;
+  roundRect(ctx, x - r * 0.82, y - r * 1.36, r * 1.64, r * 0.42, r * 0.14);
+  ctx.fill(); ctx.stroke();
+  // crystal
+  const top = y - r * 1.36, ch = r * 1.25, cw = r * 0.48;
+  const gg = ctx.createLinearGradient(x - cw, 0, x + cw, 0);
+  gg.addColorStop(0, B.gem[0]); gg.addColorStop(1, B.gem[1]);
+  ctx.fillStyle = gg;
+  ctx.beginPath();
+  ctx.moveTo(x, top - ch); ctx.lineTo(x + cw, top - ch * 0.45); ctx.lineTo(x + cw * 0.6, top); ctx.lineTo(x - cw * 0.6, top); ctx.lineTo(x - cw, top - ch * 0.45);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.beginPath(); ctx.moveTo(x, top - ch); ctx.lineTo(x - cw, top - ch * 0.45); ctx.lineTo(x - cw * 0.3, top - ch * 0.4); ctx.closePath(); ctx.fill();
+}
+
+/** Short wooden fence run between (x0,y0) and (x1,y1). */
+function fence(ctx: Ctx, x0: number, y0: number, x1: number, y1: number, s: number): void {
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  const n = Math.max(2, Math.round(len / (14 * s)));
+  const vertical = Math.abs(x1 - x0) < Math.abs(y1 - y0);
+  ctx.lineCap = 'round';
+  // rails
+  for (const off of vertical ? [[-2.5, 0], [2.5, 0]] : [[0, -5], [0, -1.5]]) {
+    ctx.strokeStyle = 'rgba(42,20,64,0.9)'; ctx.lineWidth = 3.6 * s;
+    ctx.beginPath(); ctx.moveTo(x0 + off[0] * s, y0 + off[1] * s); ctx.lineTo(x1 + off[0] * s, y1 + off[1] * s); ctx.stroke();
+    ctx.strokeStyle = '#a0703f'; ctx.lineWidth = 2 * s;
+    ctx.beginPath(); ctx.moveTo(x0 + off[0] * s, y0 + off[1] * s); ctx.lineTo(x1 + off[0] * s, y1 + off[1] * s); ctx.stroke();
+  }
+  for (let i = 0; i <= n; i++) {
+    const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n;
+    ctx.fillStyle = 'rgba(20,30,10,0.3)';
+    ctx.beginPath(); ctx.ellipse(x + 2 * s, y + 2 * s, 3 * s, 1.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#8a5a33';
+    ctx.strokeStyle = 'rgba(42,20,64,0.9)';
+    ctx.lineWidth = 1.4 * s;
+    roundRect(ctx, x - 2 * s, y - 9 * s, 4 * s, 10 * s, 1.2 * s);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,230,190,0.5)';
+    ctx.fillRect(x - 1.4 * s, y - 8.4 * s, 1 * s, 7 * s);
+  }
+}
+
+/** Broken ruin column and rubble. */
+function ruin(ctx: Ctx, rng: Rng, x: number, y: number, r: number, s: number): void {
+  ctx.fillStyle = 'rgba(20,30,10,0.3)';
+  ctx.beginPath(); ctx.ellipse(x + r * 0.4, y + r * 0.2, r * 1.1, r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+  const h = r * (1.1 + rng.next() * 0.8);
+  const sg = ctx.createLinearGradient(x - r * 0.55, 0, x + r * 0.55, 0);
+  sg.addColorStop(0, '#ded6c4'); sg.addColorStop(1, '#8b8270');
+  ctx.fillStyle = sg;
+  ctx.strokeStyle = 'rgba(42,20,64,0.85)';
+  ctx.lineWidth = 1.6 * s;
+  ctx.beginPath();
+  ctx.moveTo(x - r * 0.5, y); ctx.lineTo(x - r * 0.5, y - h * 0.8); ctx.lineTo(x - r * 0.1, y - h); ctx.lineTo(x + r * 0.15, y - h * 0.82); ctx.lineTo(x + r * 0.5, y - h * 0.9); ctx.lineTo(x + r * 0.5, y);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(80,70,55,0.4)';
+  ctx.lineWidth = 1 * s;
+  for (const f of [-0.25, 0, 0.25]) { ctx.beginPath(); ctx.moveTo(x + r * f, y - 2 * s); ctx.lineTo(x + r * f, y - h * 0.75); ctx.stroke(); }
+  for (let k = 0; k < 3; k++) rock(ctx, rng, x + (rng.next() - 0.2) * r * 2.2, y + (rng.next() - 0.3) * r * 0.6, r * (0.18 + rng.next() * 0.18), [185, 178, 162]);
+  for (let k = 0; k < 4; k++) blob(ctx, x + (rng.next() - 0.5) * r * 1.2, y - rng.next() * h * 0.5, r * 0.18, B.moss, 0.7);
 }
 
 export interface TerrainOpts {
@@ -198,11 +410,11 @@ export function paintGround(o: TerrainOpts): HTMLCanvasElement {
   ctx.fillRect(0, ry - 4 * s, W, rh + 8 * s);
   // water body: deep centre, shallow sandy edges
   const wg = ctx.createLinearGradient(0, ry, 0, ry + rh);
-  wg.addColorStop(0, '#5fd3c4');
-  wg.addColorStop(0.18, '#2bb0b8');
-  wg.addColorStop(0.5, '#16808f');
-  wg.addColorStop(0.82, '#2bb0b8');
-  wg.addColorStop(1, '#5fd3c4');
+  wg.addColorStop(0, B.water[0]);
+  wg.addColorStop(0.18, B.water[1]);
+  wg.addColorStop(0.5, B.water[2]);
+  wg.addColorStop(0.82, B.water[1]);
+  wg.addColorStop(1, B.water[0]);
   ctx.fillStyle = wg;
   ctx.fillRect(0, ry, W, rh);
   // under-water stones
@@ -228,14 +440,14 @@ export function paintGround(o: TerrainOpts): HTMLCanvasElement {
   ctx.save();
   ctx.globalCompositeOperation = 'soft-light';
   const key = ctx.createRadialGradient(W * 0.15, H * 0.05, 0, W * 0.15, H * 0.05, Math.max(W, H) * 0.95);
-  key.addColorStop(0, 'rgba(255,240,200,0.55)');
+  key.addColorStop(0, B.key);
   key.addColorStop(1, 'rgba(20,30,60,0.35)');
   ctx.fillStyle = key;
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
   const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
   vig.addColorStop(0, 'rgba(10,20,40,0)');
-  vig.addColorStop(1, 'rgba(10,20,40,0.32)');
+  vig.addColorStop(1, B.vig);
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, W, H);
   return c;
@@ -259,16 +471,16 @@ function paintArena(ctx: Ctx, rng: Rng, ag: ArenaGeom, s: number): void {
   const [pc, p] = canvas(ctx.canvas.width, ctx.canvas.height);
   p.lineJoin = 'round';
   p.lineCap = 'round';
-  p.strokeStyle = '#7f5a33';
+  p.strokeStyle = B.path[0];
   p.lineWidth = pw + 7 * s;
   tracePath(p, ag, s);
   p.stroke();
-  p.strokeStyle = '#c2925a';
+  p.strokeStyle = B.path[1];
   p.lineWidth = pw;
   tracePath(p, ag, s);
   p.stroke();
   // centre is lighter (packed by feet), edges darker
-  p.strokeStyle = 'rgba(235,200,140,0.55)';
+  p.strokeStyle = B.path[2];
   p.lineWidth = pw * 0.45;
   tracePath(p, ag, s);
   p.stroke();
@@ -372,7 +584,7 @@ function paintArena(ctx: Ctx, rng: Rng, ag: ArenaGeom, s: number): void {
   ctx.stroke();
   // moss on two corners
   for (const [mx, my] of [[tx + 6 * s, ty + th - 2 * s], [tx + tw - 8 * s, ty + 4 * s]]) {
-    for (let k = 0; k < 9; k++) blob(ctx, mx + (rng.next() - 0.5) * 16 * s, my + (rng.next() - 0.5) * 8 * s, (3 + rng.next() * 4) * s, 'rgba(90,150,60,A)', 0.7);
+    for (let k = 0; k < 9; k++) blob(ctx, mx + (rng.next() - 0.5) * 16 * s, my + (rng.next() - 0.5) * 8 * s, (3 + rng.next() * 4) * s, B.moss, 0.7);
   }
 
   // ---- slabs: recessed grout, bevel, per-slab tone, occasional crack
@@ -428,6 +640,29 @@ function paintArena(ctx: Ctx, rng: Rng, ag: ArenaGeom, s: number): void {
       ctx.restore();
     }
   }
+
+  paintEdgeProps(ctx, rng, ag, s);
+}
+
+/** Tray corner pillar centres + radius (CSS px), shared with the renderer's glows. */
+export function pillarSpots(ag: ArenaGeom): { x: number; y: number; r: number; gemY: number }[] {
+  const t = ag.tray;
+  const r = Math.max(7, ag.tile * 0.15);
+  return [[t.x, t.y], [t.x + t.w, t.y], [t.x, t.y + t.h], [t.x + t.w, t.y + t.h]].map(([x, y]) => ({ x, y, r, gemY: y - r * 1.36 - r * 0.6 }));
+}
+
+function paintEdgeProps(ctx: Ctx, rng: Rng, ag: ArenaGeom, s: number): void {
+  const r = ag.rect;
+  const legTop = Math.min(ag.path[0].y, ag.path[1].y), legBot = Math.max(ag.path[0].y, ag.path[1].y);
+  const legH = legBot - legTop;
+  const marginL = ag.path[0].x - ag.pathW / 2 - r.x;
+  const marginR = r.x + r.w - (ag.gate.x + ag.pathW / 2);
+  const near = ag.side === 0 ? (f: number) => legTop + legH * f : (f: number) => legBot - legH * f; // f=0 at the river side
+  if (marginL >= 12) fence(ctx, (r.x + marginL - 6) * s, near(0.18) * s, (r.x + marginL - 6) * s, near(0.48) * s, s);
+  if (marginR >= 12) fence(ctx, (r.x + r.w - marginR + 6) * s, near(0.12) * s, (r.x + r.w - marginR + 6) * s, near(0.4) * s, s);
+  if (marginL >= 20) ruin(ctx, rng, (r.x + marginL * 0.45) * s, near(0.72) * s, Math.min(10, marginL * 0.3) * s, s);
+  if (marginR >= 20) ruin(ctx, rng, (r.x + r.w - marginR * 0.45) * s, near(0.62) * s, Math.min(9, marginR * 0.28) * s, s);
+  for (const p of pillarSpots(ag)) pillar(ctx, p.x * s, p.y * s, p.r * s, s);
 }
 
 // ---------------------------------------------------------------- animated parts
@@ -473,9 +708,9 @@ export function paintTree(size: number, res: number, seed: number): HTMLCanvasEl
   ctx.fill();
   // canopy: dark back clusters → mid → lit front clusters
   const layers: [string, string, number, number][] = [
-    ['#2f6e2c', '#1f4d22', 0.0, 1.0],
-    ['#4a9a3a', '#2f6e2c', -0.05, 0.85],
-    ['#7cc456', '#4a9a3a', -0.12, 0.6],
+    [B.canopy[0][0], B.canopy[0][1], 0.0, 1.0],
+    [B.canopy[1][0], B.canopy[1][1], -0.05, 0.85],
+    [B.canopy[2][0], B.canopy[2][1], -0.12, 0.6],
   ];
   const canopyY = baseY - size * 0.78 * s;
   for (const [lit, dark, off, scale] of layers) {
@@ -495,7 +730,7 @@ export function paintTree(size: number, res: number, seed: number): HTMLCanvasEl
   }
   // leaf flecks
   for (let k = 0; k < 40; k++) {
-    ctx.fillStyle = rng.chance(0.6) ? 'rgba(190,240,140,0.6)' : 'rgba(20,60,25,0.35)';
+    ctx.fillStyle = rng.chance(0.6) ? B.fleck[0] : B.fleck[1];
     ctx.beginPath();
     ctx.ellipse(cx + (rng.next() - 0.5) * size * 0.75 * s, canopyY + (rng.next() - 0.55) * size * 0.6 * s, 1.6 * s, 1 * s, rng.next() * 3, 0, Math.PI * 2);
     ctx.fill();

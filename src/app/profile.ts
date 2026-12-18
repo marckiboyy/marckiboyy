@@ -1,5 +1,6 @@
 /** Local player profile (v1 is offline; online accounts come with real PvP). */
 import { GUARDIANS } from '../game/units';
+import { talentMods, type TalentMods } from '../game/talents';
 
 export type VariantChoice = 'A' | 'B';
 
@@ -28,6 +29,13 @@ export interface Profile {
   settings: Settings;
   variants: { battle: VariantChoice; lobby: VariantChoice };
   shop: { day: string; bought: string[] };
+  /** Talent choice per guardian, per tier index (0 = left, 1 = right). */
+  talents: Record<string, (0 | 1)[]>;
+  /** Five saved deck slots; `deck` always mirrors decks[activeDeck]. */
+  decks: string[][];
+  activeDeck: number;
+  /** Best wave reached in Co-Op. */
+  coopBest: number;
 }
 
 const KEY = 'shardguard.profile.v1';
@@ -50,6 +58,10 @@ export function defaultProfile(): Profile {
     settings: { music: 0.7, sfx: 0.8, vibration: true, speed: 1, reducedMotion: false },
     variants: { battle: 'A', lobby: 'A' },
     shop: { day: '', bought: [] },
+    talents: {},
+    decks: Array.from({ length: 5 }, () => GUARDIANS.map((g) => g.id)),
+    activeDeck: 0,
+    coopBest: 0,
   };
 }
 
@@ -58,7 +70,12 @@ let current: Profile = load();
 function load(): Profile {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...defaultProfile(), ...JSON.parse(raw) };
+    if (raw) {
+      const p: Profile = { ...defaultProfile(), ...JSON.parse(raw) };
+      if (!Array.isArray(p.decks) || p.decks.length !== 5) p.decks = Array.from({ length: 5 }, () => [...p.deck]);
+      p.deck = [...p.decks[p.activeDeck] ?? p.deck];
+      return p;
+    }
   } catch {
     /* corrupt or unavailable storage: start fresh */
   }
@@ -115,4 +132,21 @@ export function league(trophies: number) {
   LEAGUES.forEach((l, i) => trophies >= l.min && (idx = i));
   const next = LEAGUES[idx + 1];
   return { index: idx, name: LEAGUES[idx].name, min: LEAGUES[idx].min, next: next?.min ?? null };
+}
+
+// ---------- Talents + deck slots ----------
+export function matchTalents(p: Profile): Record<string, TalentMods> {
+  return Object.fromEntries(GUARDIANS.map((g) => [g.id, talentMods(g.id, p.talents[g.id], p.cardLevels[g.id] ?? 1)]));
+}
+
+export function setActiveDeck(i: number): void {
+  saveProfile((p) => {
+    p.activeDeck = i;
+    p.deck = [...p.decks[i]];
+  });
+}
+
+/** Write the current deck back into its slot (call after editing `deck`). */
+export function syncDeckSlot(p: Profile): void {
+  p.decks[p.activeDeck] = [...p.deck];
 }

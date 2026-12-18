@@ -1,5 +1,5 @@
 /** Minimal screen router with the 300ms design-system transition. */
-export type ScreenName = 'intro' | 'tutorial' | 'lobby' | 'collection' | 'shop' | 'events' | 'clan' | 'vs' | 'battle' | 'result';
+export type ScreenName = 'intro' | 'tutorial' | 'lobby' | 'collection' | 'shop' | 'events' | 'clan' | 'vs' | 'matchmaking' | 'battle' | 'result';
 
 export interface ScreenCtx {
   root: HTMLElement;

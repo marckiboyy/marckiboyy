@@ -1,6 +1,7 @@
 import './styles/base.css';
 import './styles/components.css';
 import './styles/alive.css';
+import './styles/genre.css';
 import { applyTokens, tokens } from './tokens';
 import { installViewport } from './layout';
 import {

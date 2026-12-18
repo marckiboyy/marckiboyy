@@ -12,7 +12,9 @@ import { upgradeCost } from '../game/economy';
 import { isBossWave, waveGroups } from '../game/waves';
 import { BattleRenderer, loadBattleAssets } from '../battle/renderer';
 import { tileAt, tileCenter } from '../battle/geometry';
-import { profile, saveProfile } from '../app/profile';
+import { league, matchTalents, profile, saveProfile } from '../app/profile';
+import { BIOME_BY_LEAGUE, type BiomeId } from '../battle/terrain';
+import { ABILITY_TEXT, richText } from '../game/lore';
 import type { ScreenCtx } from '../app/router';
 import { button, deckCard, displayText, hearts, heroButton, manaCounter, popup, roundButton, speedButton, summonButton, toast, updateHeroButton, updateSummonButton } from '../ui/components';
 import { sfx, haptic } from '../app/audio';
@@ -20,6 +22,7 @@ import { sfx, haptic } from '../app/audio';
 export const HERO_PORTRAIT = 'assets/hero/crystal-archer-queen-portrait.webp';
 export const cardArt = (id: string) => `assets/cards/${id}-card.webp`;
 const RIVAL_NAMES = ['Mossbeard', 'Kestrel', 'Lumi', 'Brannoc', 'Tilda', 'Orrin', 'Wisp', 'Galen'];
+const ALLY_NAMES = ['Pip', 'Juniper', 'Bramble', 'Sora'];
 
 export interface BattleHooks {
   /** Called every frame after the HUD refresh (tutorial uses this). */
@@ -39,18 +42,21 @@ export interface BattleApi {
   end: () => void;
 }
 
-export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { solo?: boolean; deck?: string[]; skipVs?: boolean } = {}): () => void {
+export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { solo?: boolean; coop?: boolean; deck?: string[]; skipVs?: boolean } = {}): () => void {
+  if (ctx.params.coop) opts = { ...opts, coop: true };
   const p = profile();
   const variant = (ctx.params.variant as 'A' | 'B') ?? p.variants.battle;
   const seed = (ctx.params.seed as number) ?? Math.floor(Math.random() * 1e9);
   const deck = opts.deck ?? p.deck;
   const rivalName = RIVAL_NAMES[seed % RIVAL_NAMES.length];
   const rivalLevels = Object.fromEntries(deck.map((d) => [d, Math.max(1, (p.cardLevels[d] ?? 1) + ((seed >> 3) % 3) - 1)]));
-  const match = new Match({ seed, decks: [deck, deck], solo: opts.solo, cardLevels: [p.cardLevels, rivalLevels] });
+  const rivalName2 = opts.coop ? ALLY_NAMES[seed % ALLY_NAMES.length] : rivalName;
+  const match = new Match({ seed, decks: [deck, deck], solo: opts.solo, coop: opts.coop, cardLevels: [p.cardLevels, rivalLevels], talents: [opts.solo ? {} : matchTalents(p), {}] });
   const ai = opts.solo ? null : new RivalAi({ side: 1, seed: seed ^ 0x5eed, skill: 0.5 });
   const root = ctx.root;
   root.classList.add(`battle-${variant}`);
   if (opts.solo) root.classList.add('is-solo');
+  if (opts.coop) root.classList.add('is-coop');
 
   // ---------- DOM skeleton ----------
   root.innerHTML = `
@@ -64,7 +70,7 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
       <div class="z-rival"><div class="incoming"></div></div>
       <div class="z-center">
         <div class="hearts-rival"></div>
-        <div class="wave-pill"><span class="wave-label"></span><div class="wave-bar"><i></i></div><span class="boss-label"></span></div>
+        <div class="wave-pill"><span class="wave-label"></span><span class="wave-time display sm">0:00</span><div class="wave-bar"><i></i></div><span class="boss-label"></span></div>
         <div class="hearts-player"></div>
       </div>
       <div class="z-player"><div class="toasts"></div></div>
@@ -81,7 +87,7 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
   const speedBtn = speedButton(p.settings.speed);
   const oppAvatar = document.createElement('div');
   oppAvatar.className = 'opp-avatar';
-  oppAvatar.innerHTML = `<div class="avatar-img"></div><span class="caption opp-name">${opts.solo ? 'Training' : rivalName}</span>`;
+  oppAvatar.innerHTML = `<div class="avatar-img"></div><span class="caption opp-name">${opts.solo ? 'Training' : rivalName2}</span>`;
   $('.opp-left').append(pauseBtn, oppAvatar);
   const oppHero = heroButton(HERO_PORTRAIT, 0);
   oppHero.classList.add('opp-hero');
@@ -154,6 +160,8 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
   // ---------- renderer ----------
   const renderer = new BattleRenderer();
   if (profile().settings.reducedMotion) renderer.reduced = true;
+  renderer.biome = (BIOME_BY_LEAGUE.includes(ctx.params.biome as BiomeId) ? ctx.params.biome : BIOME_BY_LEAGUE[league(p.trophies).index]) as BiomeId;
+  root.dataset.biome = renderer.biome;
   let disposed = false;
   let paused = !opts.skipVs;
   let speed: 1 | 2 = p.settings.speed;
@@ -351,6 +359,16 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
       return;
     }
     drag = { tile, sx: pt.x, sy: pt.y, moved: false };
+    clearTimeout(pressTimer);
+    pressTimer = window.setTimeout(() => {
+      if (!drag || drag.moved || drag.tile !== tile) return;
+      const u = match.sides[0].tiles[tile];
+      if (!u) return;
+      renderer.liftUnit(tile, false);
+      renderer.setPartners([], null);
+      drag = null;
+      showTip(u.def, u.rank, api.tilePoint(tile));
+    }, 380);
     renderer.liftUnit(tile, true);
     renderer.setPartners(partnersFor(tile), null);
     canvasHost.setPointerCapture(e.pointerId);
@@ -358,10 +376,12 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
   const onMove = (e: PointerEvent) => {
     if (!drag) return;
     const pt = localPt(e);
-    if (Math.hypot(pt.x - drag.sx, pt.y - drag.sy) > 8) drag.moved = true;
+    if (Math.hypot(pt.x - drag.sx, pt.y - drag.sy) > 8) { drag.moved = true; clearTimeout(pressTimer); }
     if (drag.moved) renderer.dragUnitTo(drag.tile, { x: pt.x, y: pt.y - 10 });
   };
   const onUp = (e: PointerEvent) => {
+    clearTimeout(pressTimer);
+    if (tipEl) { hideTip(); return; }
     if (!drag) return;
     const d = drag;
     drag = null;
@@ -382,6 +402,64 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
       haptic(15);
     }
   }
+  // ---------- long-press tooltips (units on board + cards in the command zone) ----------
+  let pressTimer = 0;
+  let tipEl: HTMLElement | null = null;
+  let suppressClick = false;
+  function showTip(def: string, rank: number | null, at: { x: number; y: number; size: number }): void {
+    hideTip();
+    const g = GUARDIAN_BY_ID[def];
+    const sd = match.sides[0];
+    const u = { uid: 0, def, rank: rank ?? 1, cooldown: 0, facing: 0, petrifiedFor: 0, marked: false };
+    const dmg = match.unitDamage(sd, u);
+    const iv = match.unitInterval(sd, u);
+    const t = document.createElement('div');
+    t.className = 'tip';
+    t.innerHTML = `<div class="tip-head"><div class="tip-art" style="background-image:url(${cardArt(def)})"></div><div><span class="display sm gold">${g.name}</span><br><span class="caption">${rank ? `Rank ${rank} · ` : ''}Upgrade Lv.${sd.upgrades[def]}</span></div></div>
+      <p><b class="hl">${ABILITY_TEXT[def].title}:</b> ${richText(ABILITY_TEXT[def].text)}</p>
+      <div class="tip-stats"><span><b>${Math.round(dmg)}</b>Damage</span><span><b>${iv.toFixed(2)}s</b>Interval</span><span><b>${(dmg / iv).toFixed(0)}</b>DPS</span></div>`;
+    overlay.append(t);
+    const rr = root.getBoundingClientRect();
+    const w = t.offsetWidth;
+    const h = t.offsetHeight;
+    const left = Math.max(8, Math.min(rr.width - w - 8, at.x - w / 2));
+    let top = at.y - at.size / 2 - h - 14;
+    if (top < 8) { top = at.y + at.size / 2 + 14; t.classList.add('below'); }
+    t.style.left = `${left}px`;
+    t.style.top = `${top}px`;
+    t.style.setProperty('--ax', `${at.x - left}px`);
+    tipEl = t;
+    haptic(12);
+    sfx('tick');
+  }
+  function hideTip(): void {
+    tipEl?.remove();
+    tipEl = null;
+  }
+  cardsRow.addEventListener('pointerdown', (e) => {
+    const c = (e.target as HTMLElement).closest('.deck-card') as HTMLElement | null;
+    if (!c) return;
+    const i = cards.indexOf(c);
+    if (i < 0) return;
+    clearTimeout(pressTimer);
+    pressTimer = window.setTimeout(() => {
+      const b = c.getBoundingClientRect();
+      const rr = root.getBoundingClientRect();
+      suppressClick = true;
+      showTip(deck[i], null, { x: b.left - rr.left + b.width / 2, y: b.top - rr.top + b.height / 2, size: b.height });
+    }, 380);
+  });
+  const endCardPress = () => { clearTimeout(pressTimer); if (tipEl) setTimeout(hideTip, 60); };
+  cardsRow.addEventListener('pointerup', endCardPress);
+  cardsRow.addEventListener('pointercancel', endCardPress);
+  cardsRow.addEventListener('pointerleave', endCardPress);
+  cardsRow.addEventListener('contextmenu', (e) => e.preventDefault());
+  cardsRow.addEventListener('click', (e) => {
+    if (!suppressClick) return;
+    suppressClick = false;
+    e.stopPropagation();
+  }, true);
+
   canvasHost.addEventListener('pointerdown', onDown);
   canvasHost.addEventListener('pointermove', onMove);
   canvasHost.addEventListener('pointerup', onUp);
@@ -442,9 +520,16 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
         you.textContent = 'YOU';
         const rv = document.createElement('span');
         rv.className = 'caption who';
-        rv.textContent = 'RIVAL';
-        rivalHearts.append(rv, hearts(r.hearts));
-        playerHearts.append(hearts(s.hearts), you);
+        rv.textContent = match.coop ? 'ALLY' : 'RIVAL';
+        if (match.coop) {
+          you.textContent = 'TEAM';
+          rivalHearts.append(rv);
+          playerHearts.append(hearts(s.hearts, 5), you);
+        } else {
+          rivalHearts.append(rv, hearts(r.hearts));
+          playerHearts.append(hearts(s.hearts), you);
+        }
+        root.querySelectorAll('.z-center .hearts').forEach((h) => { h.classList.remove('hit'); void (h as HTMLElement).offsetWidth; });
       }
     }
     renderCards();
@@ -471,9 +556,16 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
         bossLabel.innerHTML = `<span class="caption">Boss in ${nextBoss - match.wave}</span>`;
       }
     }
+    const secs = Math.floor(match.time);
+    if (secs !== lastSecs) {
+      lastSecs = secs;
+      $('.wave-time').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+    }
+    $('.wave-pill').classList.toggle('boss', !!match.sides[0].mobs.find((m) => ENEMIES[m.def].boss));
     renderIncoming();
     renderCountdown();
   }
+  let lastSecs = -1;
 
   // incoming-wave preview (collapsible, top-left over rival arena edge)
   const incoming = $('.incoming');
@@ -575,7 +667,7 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
     sfx(won ? 'victory' : 'defeat');
     setTimeout(() => {
       if (disposed) return;
-      ctx.go('result', { won, solo: !!opts.solo, rivalName: opts.solo ? 'Training' : rivalName, stats: summarize(match), deck });
+      ctx.go('result', { won, solo: !!opts.solo, coop: !!opts.coop, rivalName: opts.solo ? 'Training' : rivalName2, stats: summarize(match), deck, rivalLevels });
     }, 900);
   }
 
@@ -601,11 +693,12 @@ export function battleScreen(ctx: ScreenCtx, hooks: BattleHooks = {}, opts: { so
     };
     const diamond = document.createElement('div');
     diamond.className = 'vs-diamond';
-    diamond.innerHTML = '<span class="display xl">VS</span>';
+    diamond.innerHTML = `<span class="display xl">${opts.coop ? '&amp;' : 'VS'}</span>`;
+    if (opts.coop) vs.classList.add('coop');
     const boss = document.createElement('div');
     boss.className = 'vs-boss';
     boss.innerHTML = '<img alt="" src="assets/enemies/gloomhorn-boss-idle@3x.webp"><span class="caption">Boss every 5th wave: <b>Gloomhorn</b> · Petrify</span>';
-    vs.append(pb(rivalName, `${profile().trophies + ((seed >> 5) % 60) - 30 > 0 ? profile().trophies + ((seed >> 5) % 60) - 30 : 0} trophies`, 'top', rivalLevels), diamond, boss, pb(profile().name, `${profile().trophies} trophies`, 'bottom', p.cardLevels));
+    vs.append(pb(rivalName2, opts.coop ? 'Co-Op partner' : `${profile().trophies + ((seed >> 5) % 60) - 30 > 0 ? profile().trophies + ((seed >> 5) % 60) - 30 : 0} trophies`, 'top', rivalLevels), diamond, boss, pb(profile().name, `${profile().trophies} trophies`, 'bottom', p.cardLevels));
     overlay.append(vs);
     sfx('vs');
     setTimeout(() => {

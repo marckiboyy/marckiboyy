@@ -4,7 +4,7 @@
  * → projectiles → effects → numbers.
  */
 import { Application, Assets, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
-import { paintGround, paintRipples, paintTree, paintCloudShadow, paintSwirl, paintGlow, riverBand } from './terrain';
+import { paintGround, paintRipples, paintTree, paintCloudShadow, paintSwirl, paintGlow, riverBand, setBiome, biomeGlow, pillarSpots, type BiomeId } from './terrain';
 import { tokens } from '../tokens';
 import { ENEMIES } from '../game/enemies';
 import { GUARDIAN_BY_ID } from '../game/units';
@@ -79,6 +79,8 @@ export class BattleRenderer {
   private full = { w: 0, h: 0 };
   /** Fewer, gentler ambient loops (settings or OS reduced-motion). */
   reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** League biome: palette, ground dressing, props and ambient particles. */
+  biome: BiomeId = 'meadow';
   private arenaLayers: { base: Container; shapes: Container; figs: Container; mobs: Container; proj: Container }[] = [];
   private fx = new Container();
   private nums = new Container();
@@ -150,6 +152,7 @@ export class BattleRenderer {
     this.glows = [];
     this.full = full;
     const res = Math.min(window.devicePixelRatio || 1, 2);
+    setBiome(this.biome);
     const ground = new Sprite(this.own(paintGround({ w: full.w, h: full.h, res, river, geoms: this.geoms })));
     ground.scale.set(1 / res);
     this.bg.addChild(ground);
@@ -183,15 +186,17 @@ export class BattleRenderer {
       this.clouds.push({ spr: c, vx: 6 + Math.random() * 5, vy: 1.5, phase: 0 });
       this.sky.addChild(c);
     }
-    // pollen / fireflies
-    const mote = this.own(paintGlow(16, '255,250,210'));
-    for (let i = 0; i < 18; i++) {
+    // ambient particles per biome: pollen, crystal sparks, embers, snow, drizzle-glints
+    const kind = { meadow: ['255,250,210', 18, -1], crystal: ['200,150,255', 26, -1], ember: ['255,160,70', 26, -1.6], frost: ['255,255,255', 46, 1.4], storm: ['220,235,255', 22, 2.6] }[this.biome] as [string, number, number];
+    const mote = this.own(paintGlow(16, kind[0]));
+    for (let i = 0; i < kind[1]; i++) {
       const m = new Sprite(mote);
       m.anchor.set(0.5);
       m.scale.set(0.25 + Math.random() * 0.35);
       m.position.set(Math.random() * full.w, Math.random() * full.h);
-      m.blendMode = 'add';
-      this.motes.push({ spr: m, vx: (Math.random() - 0.5) * 8, vy: -4 - Math.random() * 8, phase: Math.random() * 6 });
+      m.blendMode = this.biome === 'frost' ? 'normal' : 'add';
+      const fall = kind[2];
+      this.motes.push({ spr: m, vx: (Math.random() - 0.5) * 8 + (this.biome === 'storm' ? -10 : 0), vy: (4 + Math.random() * 8) * fall, phase: Math.random() * 6 });
       this.sky.addChild(m);
     }
   }
@@ -245,6 +250,17 @@ export class BattleRenderer {
       .poly([gt.x, gt.y - ag.pathW * 0.56, gt.x - ag.pathW * 0.13, gt.y - ag.pathW * 0.1, gt.x, gt.y - ag.pathW * 0.02])
       .fill({ color: 0xffffff, alpha: 0.55 });
     layer.addChild(glow, cr);
+    // corner pillars: crystal tops glow in the biome colour
+    const pg = this.own(paintGlow(48, biomeGlow()));
+    for (const pp of pillarSpots(ag)) {
+      const g = new Sprite(pg);
+      g.anchor.set(0.5);
+      g.position.set(pp.x, pp.gemY);
+      g.scale.set((pp.r * 3.2) / 48);
+      g.blendMode = 'add';
+      this.glows.push(g);
+      layer.addChild(g);
+    }
     // trim banner on the river side
     const t = ag.tray;
     const ty = ag.side === 0 ? t.y - 4 : t.y + t.h + 2;
@@ -270,6 +286,7 @@ export class BattleRenderer {
       m.spr.y += m.vy * dt;
       m.spr.alpha = 0.35 + 0.35 * Math.sin(t * 2 + m.phase);
       if (m.spr.y < -10) { m.spr.y = this.full.h + 10; m.spr.x = Math.random() * this.full.w; }
+      if (m.spr.y > this.full.h + 10) { m.spr.y = -10; m.spr.x = Math.random() * this.full.w; }
     }
   }
 

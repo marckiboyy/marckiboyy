@@ -8,6 +8,7 @@
  * The renderer reads state and the per-step `events` list; it never mutates state.
  */
 import { Rng } from './rng';
+import { NO_MODS, type TalentMods } from './talents';
 import { GUARDIAN_BY_ID, MAX_RANK, type GuardianDef } from './units';
 import { ENEMIES, PETRIFY } from './enemies';
 import {
@@ -107,9 +108,14 @@ export interface MatchOptions {
   cardLevels?: [Record<string, number>, Record<string, number>];
   /** Solo (tutorial): only side 0 fights, crystal with 10 HP, no kill-transfer. */
   solo?: boolean;
+  /** Co-Op: both sides defend together with shared team hearts, no kill-transfer, endless waves. */
+  coop?: boolean;
+  /** Talent multipliers per side and guardian id (see talents.ts). */
+  talents?: [Record<string, TalentMods>, Record<string, TalentMods>];
 }
 
 export const SOLO_CRYSTAL_HP = 10;
+export const COOP_TEAM_HEARTS = 5;
 export const CARD_LEVEL_STEP = 0.1;
 
 export class Match {
@@ -127,14 +133,19 @@ export class Match {
   events: MatchEvent[] = [];
   private nextUid = 1;
   readonly solo: boolean;
+  readonly coop: boolean;
   readonly cardLevels: [Record<string, number>, Record<string, number>];
+  readonly talents: [Record<string, TalentMods>, Record<string, TalentMods>];
 
   constructor(opts: MatchOptions) {
     this.rng = new Rng(opts.seed);
     this.solo = !!opts.solo;
+    this.coop = !!opts.coop && !this.solo;
     this.cardLevels = opts.cardLevels ?? [{}, {}];
+    this.talents = opts.talents ?? [{}, {}];
     this.sides = [this.makeSide(0, opts.decks[0]), this.makeSide(1, opts.decks[1])];
     if (this.solo) this.sides[0].hearts = SOLO_CRYSTAL_HP;
+    if (this.coop) for (const sd of this.sides) sd.hearts = COOP_TEAM_HEARTS;
   }
 
   /** Hold the countdown (tutorial steps) until released. */
@@ -356,6 +367,7 @@ export class Match {
       if (m.progress >= 1) {
         s.mobs.splice(s.mobs.indexOf(m), 1);
         s.hearts = Math.max(0, s.hearts - def.leak);
+        if (this.coop) for (const o of this.sides) o.hearts = s.hearts;
         this.events.push({ type: 'leak', side: s.id, mob: m, hearts: s.hearts });
       }
     }
@@ -371,12 +383,16 @@ export class Match {
   unitDamage(s: Side, u: Unit): number {
     const def = GUARDIAN_BY_ID[u.def];
     const meta = 1 + CARD_LEVEL_STEP * ((this.cardLevels[s.id][u.def] ?? 1) - 1);
-    return def.damage * meta * upgradeMultiplier(s.upgrades[u.def]) * (1 + this.buffBonus(s, 'damage'));
+    return def.damage * meta * this.mods(s, u.def).damage * upgradeMultiplier(s.upgrades[u.def]) * (1 + this.buffBonus(s, 'damage'));
   }
 
   unitInterval(s: Side, u: Unit): number {
     const def = GUARDIAN_BY_ID[u.def];
-    return def.attackIntervalS / u.rank / (1 + this.buffBonus(s, 'attackSpeed'));
+    return def.attackIntervalS / u.rank / this.mods(s, u.def).speed / (1 + this.buffBonus(s, 'attackSpeed'));
+  }
+
+  mods(s: Side, def: string): TalentMods {
+    return this.talents[s.id][def] ?? NO_MODS;
   }
 
   private tickUnits(s: Side, dt: number): void {
@@ -393,7 +409,7 @@ export class Match {
       u.cooldown = this.unitInterval(s, u);
       let dmg = this.unitDamage(s, u);
       let crit = false;
-      if (def.ability.kind === 'crit' && this.rng.chance(def.ability.chance)) {
+      if (def.ability.kind === 'crit' && this.rng.chance(def.ability.chance * this.mods(s, u.def).ability)) {
         dmg *= def.ability.multiplier;
         crit = true;
       }
@@ -415,24 +431,27 @@ export class Match {
       if (!target) continue;
       const def = GUARDIAN_BY_ID[p.unitDef];
       const ab = def.ability;
+      const ap = this.mods(s, p.unitDef).ability;
       let dmg = p.damage;
-      if (ab.kind === 'heavy' && ENEMIES[target.def].tank) dmg *= 1 + ab.bonusVsTank;
+      if (ab.kind === 'heavy' && ENEMIES[target.def].tank) dmg *= 1 + ab.bonusVsTank * ap;
       this.damageMob(s, target, dmg, p.crit, p.kind, p.unitDef);
       if (ab.kind === 'slow') {
-        target.slowFor = ab.durationS;
+        target.slowFor = ab.durationS * ap;
         target.slowFactor = ab.factor;
       } else if (ab.kind === 'splash') {
         for (const m of [...s.mobs]) {
-          if (m !== target && Math.abs(m.progress - target.progress) <= ab.radius) this.damageMob(s, m, dmg * ab.fraction, false, p.kind, p.unitDef);
+          if (m !== target && Math.abs(m.progress - target.progress) <= ab.radius) this.damageMob(s, m, dmg * Math.min(1, ab.fraction * ap), false, p.kind, p.unitDef);
         }
       } else if (ab.kind === 'chain') {
         let d = dmg;
         const hitSet = new Set([target.uid]);
         let last = target;
-        for (let j = 0; j < ab.jumps; j++) {
+        const jumps = ab.jumps + (ap >= 1.5 ? 1 : 0);
+        const falloff = Math.min(0.95, ab.falloff * (ap >= 1.5 ? 1 : ap));
+        for (let j = 0; j < jumps; j++) {
           const next = s.mobs.filter((m) => !hitSet.has(m.uid)).sort((a, b) => Math.abs(a.progress - last.progress) - Math.abs(b.progress - last.progress))[0];
           if (!next) break;
-          d *= ab.falloff;
+          d *= falloff;
           hitSet.add(next.uid);
           this.damageMob(s, next, d, false, p.kind, p.unitDef);
           last = next;
@@ -455,7 +474,7 @@ export class Match {
     s.heroCharge = Math.min(1, s.heroCharge + HERO.chargePerKill);
     this.events.push({ type: 'kill', side: s.id, mob: m, mana: def.manaOnKill });
     // Kill-transfer: flies across the river, +30% HP, generation cap 2, bosses never transfer.
-    if (!this.solo && !def.boss && m.generation < TRANSFER_GENERATION_CAP) {
+    if (!this.solo && !this.coop && !def.boss && m.generation < TRANSFER_GENERATION_CAP) {
       const other = this.sides[s.id === 0 ? 1 : 0];
       const hp = Math.round(m.maxHp * (1 + TRANSFER_HP_BONUS));
       const t: Mob = { uid: this.uid(), def: m.def, hp, maxHp: hp, progress: 0, slowFor: 0, slowFactor: 1, generation: m.generation + 1 };
@@ -466,7 +485,7 @@ export class Match {
 
   private checkEnd(): void {
     const [a, b] = this.sides;
-    if (this.solo) {
+    if (this.solo || this.coop) {
       if (a.hearts > 0) return;
       this.winner = 1;
       this.phase = 'ended';

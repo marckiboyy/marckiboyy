@@ -1,3 +1,4 @@
+import { talentMods } from '../src/game/talents';
 import { describe, expect, it } from 'vitest';
 import { Match, TILES, COUNTDOWN_S, type Unit } from '../src/game/state';
 import { RivalAi } from '../src/game/ai';
@@ -229,5 +230,38 @@ describe('events', () => {
     expect(types).toContain('summon');
     expect(types).toContain('upgrade');
     expect(m.step(0.016).map((e) => e.type)).not.toContain('summon');
+  });
+});
+
+describe('talents', () => {
+  it('only applies tiers the card level has reached', () => {
+    expect(talentMods('archer', [1], 3).speed).toBe(1);
+    expect(talentMods('archer', [1], 4).speed).toBeCloseTo(1.1);
+    expect(talentMods('archer', [0, 0, 0], 10).damage).toBeCloseTo(1.12 * 1.2);
+  });
+
+  it('scales unit damage and interval inside a match', () => {
+    const base = new Match({ seed: 1, decks: [DECK, DECK] });
+    const buffed = new Match({ seed: 1, decks: [DECK, DECK], talents: [{ archer: { damage: 1.2, speed: 1.1, ability: 1 } }, {}] });
+    const u = { uid: 1, def: 'archer', rank: 1, cooldown: 0, petrifiedFor: 0 } as never;
+    expect(buffed.unitDamage(buffed.sides[0], u)).toBeCloseTo(base.unitDamage(base.sides[0], u) * 1.2);
+    expect(buffed.unitInterval(buffed.sides[0], u)).toBeCloseTo(base.unitInterval(base.sides[0], u) / 1.1);
+  });
+});
+
+describe('co-op', () => {
+  it('shares team hearts and never transfers kills', () => {
+    const m = new Match({ seed: 4, decks: [DECK, DECK], coop: true });
+    expect(m.sides[0].hearts).toBe(5);
+    let transfers = 0;
+    let t = 0;
+    while (m.phase !== 'ended' && t < 600) {
+      for (const e of m.step(0.1)) if (e.type === 'transfer') transfers++;
+      expect(m.sides[0].hearts).toBe(m.sides[1].hearts);
+      t += 0.1;
+    }
+    expect(transfers).toBe(0);
+    expect(m.phase).toBe('ended');
+    expect(m.winner).toBe(1);
   });
 });

@@ -22,6 +22,12 @@ const pages = [
   ['battle-A', '?demo=veteran#battle?variant=A&seed=7', false, 9000],
   ['battle-B', '?demo=veteran#battle?variant=B&seed=7', false, 9000],
   ['tutorial', '#tutorial', false, 1500],
+  ['matchmaking', '?demo=veteran#matchmaking', false, 1500],
+  ['battle-crystal', '?demo=veteran#battle?variant=A&seed=7&biome=crystal', false, 9000],
+  ['battle-ember', '?demo=veteran#battle?variant=A&seed=7&biome=ember', false, 9000],
+  ['battle-frost', '?demo=veteran#battle?variant=A&seed=7&biome=frost', false, 9000],
+  ['battle-storm', '?demo=veteran#battle?variant=A&seed=7&biome=storm', false, 9000],
+  ['battle-coop', '?demo=veteran#battle?variant=A&seed=9&coop=1', false, 9000],
 ];
 const browser = await chromium.launch();
 for (const [w, h] of sizes) {
@@ -43,6 +49,16 @@ for (const [w, h] of sizes) {
       await page.waitForTimeout(wait - 5200);
     } else await page.waitForTimeout(wait);
     await page.screenshot({ path: `${out}/${name}-${w}x${h}.png`, fullPage: full, animations: 'disabled' });
+    if (name === 'collection') {
+      // card detail, every tab
+      await page.locator('.card-grid .deck-card').first().click({ force: true });
+      await page.waitForTimeout(600);
+      for (const t of ['info', 'stats', 'talents', 'lore']) {
+        await page.locator(`.dn-tab[data-tab=${t}]`).click({ force: true });
+        await page.waitForTimeout(450);
+        await page.screenshot({ path: `${out}/detail-${t}-${w}x${h}.png`, animations: 'disabled' });
+      }
+    }
   }
   if (errors.length) console.log(`${w}x${h} errors:`, errors);
   await ctx.close();
